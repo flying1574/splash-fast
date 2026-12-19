@@ -2,7 +2,7 @@
 
 > **Unofficial fork of [incoai/splash](https://github.com/incoai/splash).**
 > This repository hosts M4 Air / Qwen4 performance experiments and fork builds on top of upstream Splash.
-> Current fork release: **`1.8.2-m4air.3`** (branches `main` / `m4-air-qwen4`) — upstream Splash 1.8.2 + PR #1233 + `m4air.2` set + `ExpertStore` 64-place staging cap (`ceb56d0e`) + PR #1308 fused FP32 decode + inline `BufferList` (`c9ada268`).
+> Current fork release: **`1.8.2-m4air.4`** (branches `main` / `m4-air-qwen4`) — upstream Splash 1.8.2 + PR #1233 + `m4air.2` set + `m4air.3` set (`ExpertStore` 64-place staging cap, PR #1308, inline `BufferList`) + PR #1333 QSA slice (64-row block-indexer scoring, 12-bit two-pass top-k, PLE scratch reuse).
 > Upstream `incoai/splash` remains the canonical project and the source of all upstream releases.
 
 [![CI](https://github.com/incoai/splash/actions/workflows/ci.yml/badge.svg)](https://github.com/incoai/splash/actions/workflows/ci.yml)
