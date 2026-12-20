@@ -1,6 +1,7 @@
 // Per-kernel GPU time attribution for the production executor.
 //
 //   decode-profile METALLIB MODEL_ROOT [--prompt-tokens N] [--cycles K] [--kv-format int8|bf16|nvfp4]
+//                    [--attribute-prefill on|off]
 //                  [--state-format fp32|bf16] [--weights original|auto] [--expert-memory auto|off|SIZE]
 //                  [--ple-memory auto|off|SIZE]
 //                  [--dispatch-list FILE] [--verify-rows auto|all] [--step-rows T] [--attribute on|off]
@@ -656,7 +657,7 @@ int main(int argc, char **argv) {
                      "[--prompt-tokens N] [--cycles K] [--kv-format int8|bf16|nvfp4] "
                      "[--state-format fp32|bf16] [--weights original|auto] [--expert-memory auto|off|SIZE] "
                      "[--ple-memory auto|off|SIZE] "
-                     "[--dispatch-list FILE] [--verify-rows auto|all] [--step-rows T] [--lane-rows R] [--activations auto|bf16] [--attribute on|off] [--census on|off] [--census-cycles N] [--plain R] [--experts on|off] "
+                     "[--dispatch-list FILE] [--verify-rows auto|all] [--step-rows T] [--lane-rows R] [--activations auto|bf16] [--attribute on|off] [--attribute-prefill on|off] [--census on|off] [--census-cycles N] [--plain R] [--experts on|off] "
                      "[--widths N] "
                      "[--warmups on|off] [--warmup-widths N] [--serving-check on|off] "
                      "[--prompt chat|counting|FILE[,FILE...]] [--chat-tokens FILE] "
@@ -687,7 +688,7 @@ int main(int argc, char **argv) {
       // The engine's --activations: auto (int8 where the plans take it) or bf16 (none: a decode step's attention
       // queries stay bf16); not given, the model's default (ModelDescriptor::activations).
       std::optional<ops::Int8Activations> int8Activations;
-      bool attribute = true, census = false, routedExperts = false;
+      bool attribute = true, attributePrefill = true, census = false, routedExperts = false;
       uint32_t censusCycles = 8;
       // Rows a lane of plain steps (--plain): no draft, each lane's anchor copied down a chain.
       std::optional<uint32_t> plainRows;
@@ -790,6 +791,12 @@ int main(int argc, char **argv) {
           if (value != "on" && value != "off")
             throw std::invalid_argument("--attribute takes on or off");
           attribute = value == "on";
+          textOptions = true;
+        } else if (option == "--attribute-prefill") {
+          const std::string_view value(argv[index + 1]);
+          if (value != "on" && value != "off")
+            throw std::invalid_argument("--attribute-prefill takes on or off");
+          attributePrefill = value == "on";
           textOptions = true;
         } else if (option == "--census-cycles") {
           censusCycles = parseCount(argv[index + 1], "--census-cycles");
@@ -1031,7 +1038,7 @@ int main(int argc, char **argv) {
       prefill(executor, lanes[0], prompt, answer);
       const double prefillFused =
           executor.telemetry().totalPrefillGpuSeconds - prefillBefore;
-      if (attribute) {
+      if (attribute && attributePrefill) {
         executor.end(lanes[0].id);
         BackendInstrumentation::setDispatchProfiling(backend, true);
         prefill(executor, lanes[0], prompt, answer);

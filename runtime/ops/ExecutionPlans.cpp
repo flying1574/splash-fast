@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -236,6 +237,13 @@ DraftAttentionPlan ExecutionPlans::draftAttention(DraftAttentionShape shape,
 }
 
 uint32_t ExecutionPlans::draftSelectorShards(uint32_t lanes) const {
+  // Local A/B override: power-of-two shards in [2, most].
+  if (const char *value = std::getenv("SPLASH_LOCAL_DRAFT_SHARDS"); value && *value) {
+    const long requested = std::strtol(value, nullptr, 10);
+    if (requested >= 2 && requested <= static_cast<long>(SPLASH_DRAFT_SAMPLING_MOST_SHARDS) &&
+        (requested & (requested - 1)) == 0)
+      return static_cast<uint32_t>(requested);
+  }
   return DraftSelector::shards(lanes, calibration().cores, calibration().draft.topThreadgroupsPerFourCores);
 }
 

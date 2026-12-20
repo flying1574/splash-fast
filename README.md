@@ -1,5 +1,10 @@
 # Splash
 
+> **Unofficial fork of [incoai/splash](https://github.com/incoai/splash).**
+> This repository hosts M4 Air / Qwen4 performance experiments and fork builds on top of upstream Splash.
+> Candidate release: **`1.9.0-m4air.1`** (branch `m4-air-qwen4-1.9`) — upstream Splash 1.9.0 + open PR #1308 (fused FP32 decode projections, small-M LoRA tiles) + M4 Air measurement hooks. The previous line (`1.8.2-m4air.4`) stays on `main` / `m4-air-qwen4` until this candidate is verified on the M4 Air.
+> Upstream `incoai/splash` remains the canonical project and the source of all upstream releases.
+
 [![CI](https://github.com/incoai/splash/actions/workflows/ci.yml/badge.svg)](https://github.com/incoai/splash/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Apple%20silicon-black.svg)](#quick-start)

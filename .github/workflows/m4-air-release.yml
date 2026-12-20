@@ -1,0 +1,117 @@
+name: M4 Air Qwen4 fork release
+
+on:
+  push:
+    tags: [1.8.2-m4air.*, 1.9.0-m4air.*]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode and Metal
+        run: |
+          set -euo pipefail
+          {
+            echo "Xcode/Metal toolchain:"
+            echo '```'
+            xcodebuild -version
+            command -v python3.13 || true
+            python3.13 --version || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install the Metal toolchain
+        uses: ./.github/actions/metal-toolchain
+      - name: Build runtime archive
+        run: |
+          set -o pipefail
+          version="${GITHUB_REF_NAME}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          make -j"$(sysctl -n hw.ncpu)" package RELEASE_VERSION="$version" > /tmp/package.log 2>&1
+          rc=$?
+          tail -80 /tmp/package.log
+          exit $rc
+      - name: Run targeted engine tests (CPU + Metal build/run if GPU present)
+        run: |
+          set -o pipefail
+          {
+            make -j"$(sysctl -n hw.ncpu)" \
+              build/engine-tests/model-execution-plans \
+              build/engine-tests/ssd-readers \
+              build/engine-tests/expert-store \
+              build/engine-tests/linear-plan \
+              build/engine-tests/lora-projection \
+              build/engine-tests/qwen4-kernels \
+              build/engine-tests/paged-attention-plan \
+              build/engine-tests/gdn-metal \
+              build/engine-tests/target-sampling \
+              build/engine-tests/production-and-test.metallib
+            ./build/engine-tests/model-execution-plans
+            ./build/engine-tests/ssd-readers
+            if system_profiler SPDisplaysDataType 2>/dev/null | grep -qi "Apple"; then
+              MTL_SHADER_VALIDATION=1 ./build/engine-tests/qwen4-kernels build/engine-tests/production-and-test.metallib
+              MTL_SHADER_VALIDATION=1 ./build/engine-tests/expert-store build/engine-tests/production-and-test.metallib
+              MTL_SHADER_VALIDATION=1 ./build/engine-tests/linear-plan build/engine-tests/production-and-test.metallib
+              MTL_SHADER_VALIDATION=1 ./build/engine-tests/lora-projection build/engine-tests/production-and-test.metallib
+              MTL_SHADER_VALIDATION=1 ./build/engine-tests/paged-attention-plan build/engine-tests/production-and-test.metallib
+              MTL_SHADER_VALIDATION=1 ./build/engine-tests/gdn-metal build/engine-tests/production-and-test.metallib
+              MTL_SHADER_VALIDATION=1 ./build/engine-tests/target-sampling build/splash.metallib
+            else
+              echo "No Metal GPU on runner; built test binaries and production-and-test.metallib only (run Metal tests on target Mac)."
+            fi
+          } > /tmp/tests.log 2>&1
+          rc=$?
+          tail -80 /tmp/tests.log
+          exit $rc
+      - name: Verify packaged runtime
+        run: |
+          set -euo pipefail
+          archive="dist/splash-${VERSION}-arm64-macos26.tar.gz"
+          sha_file="${archive}.sha256"
+          test -f "$archive"
+          test -f "$sha_file"
+          expected=$(tr -d '[:space:]' < "$sha_file")
+          actual=$(shasum -a 256 "$archive" | awk '{print $1}')
+          echo "sha256 expected=$expected"
+          echo "sha256 actual=$actual"
+          test "$expected" = "$actual"
+          tmp=$(mktemp -d)
+          tar -xzf "$archive" -C "$tmp"
+          root="$tmp/splash-${VERSION}-arm64-macos26"
+          test -x "$root/engine/splash"
+          test -f "$root/engine/splash.metallib"
+          grep -q "\"version\": \"${VERSION}\"" "$root/release.json"
+          echo "release.json:"
+          cat "$root/release.json"
+          "$root/python/bin/python3" -s -u "$root/install/launcher.py" --version
+          "$root/python/bin/python3" -s -u "$root/install/launcher.py" --help >/dev/null
+          rm -rf "$tmp"
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -f "docs/release-notes/${VERSION}.md"
+          tar -czf "/tmp/splash-${VERSION}-engine-tests.tar.gz" \
+            build/engine-tests/qwen4-kernels \
+            build/engine-tests/expert-store \
+            build/engine-tests/linear-plan \
+            build/engine-tests/lora-projection \
+            build/engine-tests/paged-attention-plan \
+            build/engine-tests/gdn-metal \
+            build/engine-tests/target-sampling \
+            build/engine-tests/production-and-test.metallib
+          gh release create "${VERSION}" \
+            "dist/splash-${VERSION}-arm64-macos26.tar.gz" \
+            "dist/splash-${VERSION}-arm64-macos26.tar.gz.sha256" \
+            "/tmp/splash-${VERSION}-engine-tests.tar.gz" \
+            /tmp/package.log \
+            /tmp/tests.log \
+            --repo "${{ github.repository }}" \
+            --title "Splash ${VERSION} (M4 Air Qwen4 fork)" \
+            --notes-file "docs/release-notes/${VERSION}.md" \
+            --prerelease

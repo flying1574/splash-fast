@@ -40,6 +40,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <iomanip>
@@ -3134,6 +3135,13 @@ struct Runtime::Impl {
     const auto lanes = static_cast<uint32_t>(curves.size());
     if (forcedStep)
       return {.step = StepCosts::forced(lanes, forcedStep->rows, forcedStep->laneCap), .floor = forcedStep->floor};
+    // Local M4 tuning: fixed verify rows per decode step for A/B sweeps.
+    if (const char *fixed = std::getenv("SPLASH_LOCAL_FIXED_VERIFY_ROWS"); fixed && *fixed) {
+      const long requested = std::strtol(fixed, nullptr, 10);
+      if (requested >= static_cast<long>(lanes) &&
+          requested <= static_cast<long>(lanes) * static_cast<long>(SPLASH_TARGET_VERIFY_ROWS))
+        return {.step = StepCosts::forced(lanes, static_cast<uint32_t>(requested), std::nullopt)};
+    }
     if (!stepCosts && !costLine)
       return {.step = StepCosts::block(holds)};
     std::array<std::span<const float>, kLaneCount> chances{};
