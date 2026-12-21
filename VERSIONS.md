@@ -21,7 +21,7 @@ No release has been cut for the upstream 1.9.0 experiment; see the legacy lineag
 
 ## Legacy lineage (before the independent versioning)
 
-These are the pre-1.0 tags from the old fork repository. They share the same engine baseline and are recorded here so the history and measurements are not lost. Upstream base for all of them is Splash 1.8.2 (`dc47951c`) unless noted.
+These are the pre-1.0 snapshot tags from the legacy repository. They share the same engine baseline and are recorded here so the history and measurements are not lost. Upstream base for all of them is Splash 1.8.2 (`dc47951c`) unless noted.
 
 | Legacy tag | Upstream changes added | Incremental optimization measured on the M4 Air |
 |---|---|---|

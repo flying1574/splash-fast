@@ -1,7 +1,7 @@
 # Splash documentation
 
 These documents run from using Splash to working on it. For Splash-fast, start
-with the top-level [README](../README.md) and [README.zh-CN.md](../README.zh-CN.md).
+with the top-level [README](../README.md) (简体中文) and [README_EN.md](../README_EN.md) (English).
 
 Project-specific notes:
 
@@ -11,7 +11,7 @@ Project-specific notes:
 - [Decode census](local-m4-decode-census.md)
 - [MoE acceptance notes](local-m4-acceptance-moe.md)
 - [Release notes 1.0.0](release-notes/1.0.0.md)
-- Legacy fork snapshots: [1.8.2-m4air.4](release-notes/1.8.2-m4air.4.md)
+- Legacy snapshots: [1.8.2-m4air.4](release-notes/1.8.2-m4air.4.md)
 
 - [Server](server.md): building and running Splash, its server's options, where
   models are kept, API model aliases, reasoning and thinking settings, agent

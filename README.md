@@ -1,66 +1,124 @@
-# Splash-fast
+<div align="center">
 
-**Independently maintained Apple Silicon inference-engine distribution for a 32 GB fanless MacBook Air M4 serving Qwen4-35B-A3B.**
+<img src="assets/logo.svg" alt="Splash-fast Logo" width="128" height="128" />
 
-[![CI](https://github.com/flying1574/splash-fast/actions/workflows/ci.yml/badge.svg)](https://github.com/flying1574/splash-fast/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-1.0.0-blue.svg)](https://github.com/flying1574/splash-fast/releases/tag/1.0.0)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-macOS%2026%20arm64-black.svg)](#quick-start-release-100)
-[![Measured on](https://img.shields.io/badge/measured%20on-MacBook%20Air%20M4%2032%20GB-0f172a.svg)](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)
+<h1>Splash-fast</h1>
 
-**简体中文**: [README.zh-CN.md](README.zh-CN.md)
+<p><strong>MacBook Air M4 32 GB 上的本地 Qwen4-35B-A3B 推理引擎</strong></p>
 
-> **An independently maintained project derived from the upstream [Splash](https://github.com/incoai/splash) source code by Inco AI.** Upstream Splash remains the canonical project, and the original engine, documentation and desktop app come from `incoai/splash`; this repository is not an Inco AI release.
-> Splash-fast keeps a small set of upstream pull requests verified on one **MacBook Air M4 32 GB**, adds default-off M4 measurement hooks, and maintains its own release schedule and version numbers.
-> Current release: **`1.0.0`** on `main` / `m4-air-qwen4` — based on Splash 1.8.2 (`dc47951c`) plus the upstream PRs and fixes listed in [VERSIONS.md](VERSIONS.md).
+<p>
+  面向 32 GB 无风扇 MacBook Air M4，聚焦 Qwen4-35B-A3B 的 Metal 推理路径。<br />
+  实测配置：QAT 5.2-bit 模型 + RadixArk DFlash2 草稿 + NVFP4 KV + 24 GiB 预算 + 128K 上下文。
+</p>
 
-## Why this project exists
+<p>
+  <a href="https://github.com/flying1574/splash-fast/releases"><strong>发布版本 1.0.0</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#-实机性能"><strong>实机性能</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#-上游对比"><strong>与上游对比</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#-快速开始"><strong>快速开始</strong></a>
+  &nbsp;·&nbsp;
+  <a href="VERSIONS.zh-CN.md"><strong>版本映射</strong></a>
+  &nbsp;·&nbsp;
+  <strong>简体中文</strong> / <a href="README_EN.md">English</a>
+</p>
 
-Stock Splash already runs Qwen4-35B-A3B with DFlash2 on Apple silicon. Splash-fast targets one narrow, measured configuration: a **fanless MacBook Air (M4, 10-core GPU, 32 GB unified memory)** where the engine gets a **24 GiB** budget, a **34.5 GiB QAT 5.2-bit MLX** model, **RadixArk DFlash2**, **`nvfp4` KV** and **128K** context.
+<p>
+  <a href="https://github.com/flying1574/splash-fast/releases"><img src="https://img.shields.io/github/v/release/flying1574/splash-fast?style=flat-square&color=2563eb&label=release" alt="Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-16a34a?style=flat-square" alt="License" /></a>
+  <img src="https://img.shields.io/badge/platform-macOS%2026%20arm64-0f172a?style=flat-square&logo=apple" alt="Platform" />
+  <img src="https://img.shields.io/badge/Metal-M4%2010--core-3b82f6?style=flat-square" alt="Metal" />
+</p>
 
-Splash-fast changes only the engine. Model weights, draft weights, KV format, sampling and launch flags match the official Splash 1.8.2 baseline. Every change is an upstream PR or fix that was source-audited, built by CI, tested on the M4's Metal GPU and A/B'd on the same machine.
+<p>
+  <img src="https://img.shields.io/badge/8K%20Decode-49.6%20tok%2Fs-06b6d4?style=flat-square" alt="8K Decode" />
+  <img src="https://img.shields.io/badge/8K%20Hot-51.3%20tok%2Fs-6366f1?style=flat-square" alt="8K Hot" />
+  <img src="https://img.shields.io/badge/Context-128K-3b82f6?style=flat-square" alt="Context" />
+  <img src="https://img.shields.io/badge/Budget-24%20GiB-0f172a?style=flat-square" alt="Budget" />
+  <img src="https://img.shields.io/badge/API-OpenAI%20Compatible-111827?style=flat-square" alt="OpenAI Compatible" />
+</p>
 
-## Measured on a MacBook Air M4 32 GB
+<br />
 
-Hardware: 13-inch MacBook Air, Apple M4, 10-core GPU, 32 GB unified memory, fanless. Setup: Qwen4-35B-A3B `QAT 5.2-bit` MLX, RadixArk DFlash2, `nvfp4` KV, 128K context, 24 GiB budget, 512 output tokens, `temperature=0`.
+<img src="assets/cover_1920x1080.png" alt="Splash-fast 封面" width="100%" />
 
-**Stock Splash 1.8.2 baseline (3 rounds per size; median TTFT and decode):**
+</div>
 
-| Input | Cold TTFT | Cold decode | Hot TTFT | Hot decode |
-|---:|---:|---:|---:|---:|
-| 8K | 22.29 s | 49.6 tok/s | 0.10 s | 51.3 tok/s |
-| 16K | 53.38 s | 45.7 tok/s | 0.19 s | 48.5 tok/s |
-| 32K | 121.69 s | 34.7 tok/s | 0.32 s | 34.1 tok/s |
-| 64K | 259.94 s | 36.7 tok/s | 0.25 s | 31.2 tok/s |
+---
 
-Cold 128K runs take about 7 minutes and 256K about 16 minutes under this budget. The machine is fanless: repeated sessions drift 20–40%, so compare versions inside the same ABBA run, not across runs. Full tables, acceptance rates, memory and raw TSVs: [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) ([English](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md) · [简体中文](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md)).
+## ✨ 为什么选择 Splash-fast？
 
-**What `1.0.0` adds over stock Splash 1.8.2, and what the A/B measured:**
+**一切以这台 M4 Air 的实测为准。** 不换模型、不换量化、不换 KV，只把引擎层能确认的收益做进去。
 
-| Change set | Upstream changes | Measured on the M4 Air |
-|---|---|---|
-| QSA sparse prefill | [PR #1233](https://github.com/incoai/splash/pull/1233): per-part block lists | Cold TTFT vs official 1.8.2: 32K **−5.2%**, 64K **−5.9%** |
-| Kernel and decode PRs | [PR #1307](https://github.com/incoai/splash/pull/1307), [#1245](https://github.com/incoai/splash/pull/1245), [#1246](https://github.com/incoai/splash/pull/1246), [#1200](https://github.com/incoai/splash/pull/1200), [#1257](https://github.com/incoai/splash/pull/1257), [#1224](https://github.com/incoai/splash/pull/1224), [#1269](https://github.com/incoai/splash/pull/1269), [#1215](https://github.com/incoai/splash/pull/1215) subset | Cold TTFT: 8K **−5.6%**, 32K **−4.6%**, 64K **−2.2%**; decode verify cycle mean **−4.18%** |
-| Decode cycle | `ExpertStore` 64-place staging cap (`ceb56d0e`), [PR #1308](https://github.com/incoai/splash/pull/1308), inline `BufferList` (`c9ada268`) | Verify cycle **−3.01%** (12-pair mean), **−7.26%** at matched thermal state; expert SSD miss reads **−33.9%**; end-to-end decode **+3.23%** |
-| QSA indexer slice | [PR #1333](https://github.com/incoai/splash/pull/1333) QSA slice: 64-row block-indexer scoring, 12-bit two-pass top-k, PLE scratch reuse | QSA block-indexer kernel **−21% to −24%**; attention total **−3.9% to −13.1%**; output digest identical; estimated cold TTFT **−0.4% to −1.1%** |
+| 维度 | 说明 |
+| :--- | :--- |
+| 🎯 **目标明确** | 只服务一个配置：无风扇 MacBook Air M4（10 核 GPU / 32 GB）、24 GiB 引擎预算、QAT 5.2-bit、RadixArk DFlash2、NVFP4 KV、128K 上下文 |
+| 📏 **同机 A/B** | 每个改动集都按 ABBA 顺序测冷/热请求，长上下文用内核对等验证，并记录接受率、内存压力与热状态 |
+| 🧯 **低风险升级** | 保持持久缓存格式 v2，升级到 1.0.0 不需要重建 23G 前缀缓存；模型权重、草稿权重、KV 格式均不变 |
+| 🔍 **结果透明** | 原始 TSV、方法、失败实验和 1.9.0 对照都在[实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)公开 |
+| 🧩 **版本可追溯** | 自有版本号 `1.0.0`，每一版对应的上游基线、包含的改动和实测结果见 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) |
 
-Upstream `1.9.0` and a `1.9.0-m4air.1-rc1` candidate were also compared against `1.8.2-m4air.4` (the release that became `1.0.0`). At matched thermal state the decode verify cycle was 90.2 / 90.0 / 90.5 ms (Splash-fast 1.8.2 / upstream 1.9.0 / Splash-fast 1.9.0): **no measurable gain**, so `1.0.0` remains on the Splash 1.8.2 base. Upstream 1.9.0 also changes the persistent cache format and lowers resident experts (9,421 → 9,234). Full lineage, legacy tags and per-step numbers are in [VERSIONS.md](VERSIONS.md); raw data is in the [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench).
+---
 
-## Releases and branches
+<a id="performance"></a>
+## 📊 实机性能
 
-Splash-fast uses its own version numbers (`MAJOR.MINOR.PATCH`), independent of upstream Splash. Each version records its upstream Splash base, included upstream PRs and measured optimizations in [VERSIONS.md](VERSIONS.md).
+测试平台：MacBook Air M4，10 核 GPU，32 GB 统一内存，无风扇。配置：Qwen4-35B-A3B QAT 5.2-bit MLX、RadixArk DFlash2、NVFP4 KV、128K 上下文、24 GiB 预算、512 输出 token、`temperature=0`。
 
-- Releases: <https://github.com/flying1574/splash-fast/releases> — current **`1.0.0`**.
-- Archives are built and published by the `Splash-fast release` workflow (`.github/workflows/m4-air-release.yml`) from the tagged commit.
-- Current: **`1.0.0`** (`main` and `m4-air-qwen4`)
-  - archive: `splash-1.0.0-arm64-macos26.tar.gz` (~135 MB, no model weights)
-  - SHA-256 and commit: on the [release page](https://github.com/flying1574/splash-fast/releases/tag/1.0.0)
-- `m4-air-qwen4-1.9` keeps the upstream 1.9.0 experiment (not adopted).
-- Fallback: older releases are standalone tarballs; there is no automatic downgrade.
+### 1. M4 Air 基线与优化阶梯
 
-## Quick start (release 1.0.0)
+<p align="center">
+  <img src="assets/benchmarks/01_m4air_baseline.png" alt="M4 Air 基线：官方 Splash 1.8.2 的冷 TTFT 与 Decode" width="100%" />
+</p>
 
-### 1. Download, verify and extract
+<p align="center">
+  <img src="assets/benchmarks/02_optimization_ladder.png" alt="Splash-fast 1.0.0 逐步优化与同机 A/B 结果" width="100%" />
+</p>
+
+- 128K 冷 Prefill 约 7 分钟，256K 约 16 分钟；日常保持 128K，256K / 272K 只作手动实验。
+- 无风扇机器跨时段漂移 20–40%，所有版本差异都必须在同一轮 ABBA 内比较。热状态、内存压力、接受率和原始 TSV 见[实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md)。
+
+### 2. 与上游最新版的三方对照
+
+<p align="center">
+  <img src="assets/benchmarks/03_threeway_vs_upstream.png" alt="Splash-fast 1.0.0 与上游 Splash 1.9.0 的三方对照" width="100%" />
+</p>
+
+---
+
+## 🔍 上游对比
+
+> **版本说明：上游没有发布 1.8.3。** Splash 官方 tag 从 **1.8.2**（2026-12-14，`dc47951c`）直接跳到 **1.9.0**（2026-12-20，`5ec5eb71`）。Splash-fast **1.0.0 基于上游 Splash 1.8.2**，并吸收了经本机验证的上游 PR 与修复；上游 1.9.0 我们也构建了候选并完成了三方实测，结论是暂不采用。
+
+| 维度 | 上游 Splash 1.8.2 | 上游 Splash 1.9.0 | Splash-fast 1.0.0 |
+| :--- | :--- | :--- | :--- |
+| **基线提交** | `dc47951c`（2026-12-14） | `5ec5eb71`（2026-12-20，比 1.8.2 多 41 个提交） | 1.8.2 + 选定上游 PR/修复 |
+| **M4 Air 实测** | 作为基线；冷 TTFT 与 Decode 周期都慢于 1.0.0 | 三方 ABBA 同热态验证周期 90.0 ms；与 1.0.0 的 90.2 ms **无单请求差异** | 同热态 90.2 ms；冷 Prefill 相对 1.8.2 的提升见上图 |
+| **持久缓存** | 格式 v2 | 格式 **v3**（RoPE 修正导致，切换需重建 23G 缓存） | 格式 **v2**（无需重建） |
+| **常驻路由专家** | — | 默认按并发规划内存，9,421 → **9,234** / 10,240（限制并发为 1 时 9,298） | 9,421 / 10,240（1.0.0 实测） |
+| **优点** | 稳定；上游基线；缓存与既有部署兼容 | 完整的内核更新（投影行感知、GDN/注意力分块、M3/M4 8 行对齐）、稀疏 Decode 工作区分配、RoPE 频率修正、压缩前缀索引、并发上限 64；新功能与正确性修复更多 | 只含在 M4 Air 上实测确认有效或安全的改动：QSA 稀疏 Prefill、Decode 周期、专家 SSD 读取、QSA indexer；缓存格式不变；默认关闭的 M4 测量钩子；持续 M4 Air 实机回归 |
+| **缺点** | 冷 Prefill 和 Decode 周期均未优化 | 在这台 M4 Air 单请求场景**没有可测提速**；缓存格式升级带来重建成本；常驻专家减少；求和顺序变化导致输出不与 1.8.2 逐位一致 | 仍基于 1.8.2：没有 1.9.0 的 RoPE 频率修正、稀疏 Decode 工作区、压缩前缀索引等上游新特性；目前只验证了这台 M4 Air 的纯文本单请求路径 |
+| **建议** | 作为原版基线或回退 | 适合大内存、多并发或需要最新上游修复的场景；待上游发布 1.9.x 后再在本机复测 | **M4 Air 32GB 日常默认**：128K 上下文，追求稳定与实测收益 |
+
+**结论：** 1.9.0 不是没有进步，而是它的进步在这台无风扇 M4 Air 的单请求工作负载上没有转化为墙钟收益，却带来了 23G 缓存重建和常驻专家减少的代价。1.0.0 选择继续留在 1.8.2 的稳定基线上，把已经验证的 4 组改动固化下来；等上游发布后续 1.9.x 版本再重新对比。
+
+---
+
+## 🧱 架构
+
+<p align="center">
+  <img src="assets/benchmarks/04_architecture.png" alt="Splash-fast 1.0.0 架构与版本来源" width="100%" />
+</p>
+
+同一套模型权重与 KV 格式：Qwen4-35B-A3B QAT 5.2-bit MLX（34.5 GiB）、RadixArk DFlash2（753 MiB）、NVFP4 KV、128K 上下文、24 GiB 预算。Splash-fast 只改引擎执行路径：QSA 稀疏注意力、DFlash2 投机解码与 Target 验证、M4 Metal 内核、SSD 前缀缓存，以及通过 OpenAI 兼容 API 对外提供服务。
+
+---
+
+## 🚀 快速开始
+
+### 1. 下载、校验并解压
 
 ```bash
 VERSION=1.0.0
@@ -71,9 +129,9 @@ tar -xzf "splash-${VERSION}-arm64-macos26.tar.gz"
 cd "splash-${VERSION}-arm64-macos26"
 ```
 
-The archive is a self-contained arm64 macOS 26 runtime (launcher, bundled Python, engine and Metal library). It is not a Homebrew bottle and contains no model weights.
+归档是自包含的 arm64 macOS 26 运行时（启动器、内置 Python、引擎和 Metal 库），不是 Homebrew bottle，不含模型权重。
 
-### 2. Prepare the model and draft
+### 2. 准备模型与草稿
 
 ```bash
 python3 -m pip install -U "huggingface_hub[cli]"
@@ -82,9 +140,9 @@ hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX --local-dir models/qat-5.2bit
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
 ```
 
-Main model ≈ 34.5 GiB, draft ≈ 753 MiB. A ModelScope mirror is often faster from mainland China; verify hashes after downloading.
+主模型约 34.5 GiB，草稿约 753 MiB。国内可用 ModelScope 镜像，下载后注意校验哈希。
 
-### 3. Serve
+### 3. 启动服务
 
 ```bash
 ./python/bin/python3 -s -u install/launcher.py serve \
@@ -99,92 +157,46 @@ Main model ≈ 34.5 GiB, draft ≈ 753 MiB. A ModelScope mirror is often faster 
   --served-model-name qwen4 --announce-served-name
 ```
 
-The OpenAI-compatible API is then at `http://127.0.0.1:18800/v1` (model `qwen4`). For LAN access use `--host 0.0.0.0` and configure authentication (see [server configuration](docs/server.md)); Splash listens on loopback without authentication by default. Add `--lora DIR` to load a PEFT adapter. `--max-context 256K` / `272K` are manual experiments; keep 128K for daily work. `--persistent-cache` keeps the SSD prefix cache across restarts; the first cold request after a cache change pays a full prefill.
-
-## Limits
-
-- **Independent project**: not affiliated with or endorsed by Inco AI, and not an upstream Splash release. Please report regressions to this repository; upstream Splash issues belong in [incoai/splash](https://github.com/incoai/splash/issues).
-- **One machine**: every number was measured on a single fanless M4 Air 32 GB, text-only (`--language-only`). No claims for other Macs, other models or vision.
-- **Fanless variance**: 20–40% between sessions; small deltas need ABBA within one session. Figures labeled estimated in the benchmark repository are estimates, not end-to-end measurements.
-- **Weights are separate**: model and draft weights (and their licenses) are not redistributed here.
-- **Versioning**: `1.0.0` is the first independent release; the upstream base and change history are tracked in [VERSIONS.md](VERSIONS.md).
-
-## Documentation and benchmarks
-
-- Version map: [VERSIONS.md](VERSIONS.md) · [简体中文](VERSIONS.zh-CN.md) — our version ↔ upstream Splash base ↔ included PRs ↔ measured optimizations.
-- M4 Air tuning notes: [local-m4-air.md](docs/local-m4-air.md), [decode profile](docs/local-m4-decode-profile.md), [decode census](docs/local-m4-decode-census.md), [MoE acceptance](docs/local-m4-acceptance-moe.md).
-- Release notes: [1.0.0](docs/release-notes/1.0.0.md), and historical snapshots ([1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)).
-- Full benchmark story and deployment guide: [qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) ([splash-fast notes](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md) · [Plan A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/plan-a-qat-splash.md)).
-- Upstream documentation: [docs/README.md](docs/README.md).
-- License: [Apache-2.0](LICENSE), with [third-party notices](THIRD_PARTY_NOTICES). Model weights keep their own licenses.
+启动后 OpenAI 兼容接口为 `http://127.0.0.1:18800/v1`（模型名 `qwen4`）。需要局域网访问时改为 `--host 0.0.0.0` 并配置鉴权（见 [server 文档](docs/server.md)）；默认只监听回环地址且无鉴权。加载 PEFT 适配器加 `--lora DIR`。`--max-context 256K` / `272K` 只作手动实验，日常保持 128K。`--persistent-cache` 让 SSD 前缀缓存在重启后仍然有效；缓存标识变化后的第一个冷请求需要完整 Prefill。
 
 ---
 
-## Upstream Splash README
+## 🗺️ 版本与发布
 
-> The rest of this file is the upstream [incoai/splash](https://github.com/incoai/splash) README, kept for reference. For the Splash-fast release above, use the quick start above; upstream instructions refer to upstream releases and the app.
+Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随上游 Splash 的版本号。
 
-**A local inference engine for Apple silicon, built around the model.**
+- 当前发布：**`1.0.0`**（`main` 与 `m4-air-qwen4`）
+  - 归档：`splash-1.0.0-arm64-macos26.tar.gz`（约 135 MB，不含模型权重）
+  - 发布页：[Releases](https://github.com/flying1574/splash-fast/releases) · [1.0.0](https://github.com/flying1574/splash-fast/releases/tag/1.0.0)
+  - 归档由 `Splash-fast release` 工作流（`.github/workflows/m4-air-release.yml`）从带标签的提交构建并发布。
+- 完整映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md) —— 本项目版本 ↔ 上游 Splash 基线 ↔ 包含的 PR/修复 ↔ 实测优化点，以及旧标签 `1.8.2-m4air.1`–`.4` 的沿革。
+- `m4-air-qwen4-1.9` 保留上游 1.9.0 实验（未采用）。
+- 回退：旧版本归档独立存放，需手动切换，没有自动降级。
 
-Splash runs coding agents and OpenAI or Anthropic compatible applications on
-one Mac. It combines [DFlash 2](https://inco.ai/blog/dflash2/) speculative
-decoding, specialized Metal kernels, and automatic memory planning, with
-vision, tool calling, and a built-in chat page.
-It reuses cached prefixes and batches concurrent requests automatically.
+---
 
-## Quick start
+## ⚠️ 限制
 
-[Download the Splash desktop app](https://github.com/incoai/splash/releases/latest/download/Splash.dmg)
-for an Apple M3 or newer on macOS 26.4 or later, open the disk image and drag
-Splash into Applications.
+- **单机数据**：所有数字都来自同一台无风扇 M4 Air 32 GB，纯文本（`--language-only`）。不对其他 Mac、其他模型或视觉能力作声明。
+- **无风扇波动**：跨时段 20–40%，小幅差异需要同轮 ABBA 才能判断。实测仓库里标为估算的数字是估算，不是端到端实测。
+- **权重不随仓库分发**：模型和草稿权重及其许可证由各自仓库提供。
+- **独立项目**：与 Inco AI 无关，也不是官方 Splash 发布。问题请提到本仓库；上游 Splash 的问题请提到 [incoai/splash](https://github.com/incoai/splash/issues)。
 
-Install the CLI with [Homebrew](https://brew.sh) and start a model:
+---
 
-```bash
-brew install incoai/tap/splash
-splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M
-```
+## 📚 文档与测评
 
-The first run downloads the model and its matching draft. Later starts reuse
-both. See [storage requirements](docs/server.md#model-storage).
+- 版本映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md)
+- M4 Air 调优笔记：[local-m4-air.md](docs/local-m4-air.md)、[decode 剖析](docs/local-m4-decode-profile.md)、[decode 统计](docs/local-m4-decode-census.md)、[MoE 接受率](docs/local-m4-acceptance-moe.md)
+- 发布说明：[1.0.0](docs/release-notes/1.0.0.md)，以及历史快照（[1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md)、[1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md)、[1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md)、[1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)）
+- 完整实测记录与部署指南：[qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)（[splash-fast 说明](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md) · [方案 A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/plan-a-qat-splash.md)）
+- 引擎文档：[docs/README.md](docs/README.md)
 
-Once it prints `Ready`, leave this terminal open. Open <http://127.0.0.1:8000>
-in your browser, or run an installed coding agent from another terminal:
-
-```bash
-splash opencode    # or: splash claude / splash codex / splash hermes / splash pi
-```
-
-For a server started with another `--port`, pass the same `--port` to the agent.
-
-Press Ctrl+C in the server terminal to stop Splash.
-For LM Studio Bionic, follow its [Splash setup guide](https://lmstudio.ai/blog/splash-engine).
-
-## Use the API
-
-OpenAI Chat Completions, Responses and Completions, and Anthropic Messages,
-with streaming, tool calls, JSON Schema output, and base64 images and PDFs:
-
-```bash
-curl http://127.0.0.1:8000/v1/chat/completions \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "model": "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M",
-    "messages": [{"role": "user", "content": "Explain speculative decoding in one sentence."}]
-  }'
-```
-
-Reasoning follows the model’s default. In Chat, use `"reasoning_effort": "none"`
-to disable it on models with a thinking switch. Flint decides for itself, and
-Inkling-2-Mini may still reason briefly. In Anthropic Messages, use `thinking`.
-
-[Reasoning settings](docs/server.md#default-reasoning-effort) ·
-[Tool calls](docs/api.md#tool-calls) ·
-[API details](docs/api.md)
+---
 
 ## Models
 
-Splash automatically selects a matching DFlash2 draft for each model below.
+Splash-fast 1.0.0 继续使用上游的模型目录；日常方案 A 固定使用 Qwen4-35B-A3B QAT 5.2-bit（见[快速开始](#-快速开始)）。上游编排的其他可用模型如下：
 
 | Model | GGUF example | MLX example |
 | --- | --- | --- |
@@ -196,118 +208,10 @@ Splash automatically selects a matching DFlash2 draft for each model below.
 | Flint | [`unsloth/flint-GGUF:UD-Q4_K_XL`](https://huggingface.co/unsloth/flint-GGUF/tree/main) | [`mlx-community/flint-mixed-3-4bit`](https://huggingface.co/mlx-community/flint-mixed-3-4bit/tree/main) |
 | Inkling-2-Mini | [`unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M`](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/tree/main) | [`mlx-community/Inkling-2-Mini-4bit`](https://huggingface.co/mlx-community/Inkling-2-Mini-4bit/tree/main) |
 
-Use `--model OWNER/REPO:VARIANT` to select a GGUF variant.
+其他权重格式、LoRA 和本地模型文件用法见 [docs/models.md](docs/models.md)。
 
-- **Weights** · Splash also supports compatible [AWQ, GPTQ, AutoRound and compressed-tensors](docs/models.md#integer-targets)
-  checkpoints, [block-scaled FP8](docs/models.md#fine-grained-fp8-targets), MXFP4, MXFP8, NVFP4 and [BF16/F16](docs/models.md#16-bit-weights).
-  Qwen4-35B-A3B also loads [oQh v2](docs/models.md#oqh-v2) checkpoints.
-- **[LoRA](docs/models.md#lora-adapters)** · Add `--lora DIR` to apply a PEFT adapter without changing the base weights.
-- **[Mac app](docs/package.md#desktop-app)** · Open **…** next to a model to choose a chat template or load a LoRA adapter
-  or DFlash2 draft from disk or Hugging Face.
+## 📄 来源与许可证
 
-[All supported formats](docs/models.md#upstream-model-loading) ·
-[Models tested on 24 GB Macs](docs/performance.md#smaller-ggufs-on-24-gb-macs)
+引擎源码源自上游 [Splash](https://github.com/incoai/splash) 1.8.2（Apache-2.0），并包含 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) 列出的上游 PR/修复；原始引擎文档保存在 `docs/`。本项目是独立维护的仓库，不代表上游背书。
 
-To serve local files offline, point Splash at a GGUF file or model directory:
-
-```bash
-splash serve --model local/qwen \
-  --model-dir /models/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_M.gguf \
-  --draft-model /models/Qwen3.8-27B-DFlash2
-```
-
-This prepares local files without contacting the Hub; `--model` is the name
-reported by the API. Omit `--draft-model` to use the family's draft from the
-Hub cache, or add `--mmproj /models/mmproj-BF16.gguf` for a GGUF's vision.
-See [local model files](docs/models.md#local-model-files) for details.
-
-## Settings
-
-Splash sizes memory and context automatically. Qwen4 supports up to 1,048,576
-tokens when memory permits. To override a setting, pass it to `splash serve`.
-
-| Option | Purpose |
-| --- | --- |
-| `--max-memory 28G` | Cap Metal memory use. |
-| `--idle-release off` | Keep the model loaded while idle (default timeout: 10m). |
-| `--max-context 100K` | Set the context limit. |
-| `--language-only` | Skip vision and serve text only. |
-| `--kv-format bf16` | Use BF16 KV cache (Qwen4: also `nvfp4`). Default: INT8. |
-| `--state-format bf16` | Use BF16 recurrent states, half the size. Default: FP32. |
-| `--cached-states exact` | Cache recurrent states unquantized. Default: INT8. |
-| `--activations bf16` | Use BF16 activations. |
-| `--disable-ane` | Prefill on the GPU alone. |
-| `--max-cache-disk 16G` | Cap the SSD cache (auto: up to 32 GiB). Use `0` to disable. |
-| `--persistent-cache` | Keep the SSD cache across restarts. Off by default. |
-
-Qwen4-35B-A3B and Inkling-2-Mini default to BF16 activations. Other models
-use `auto`. Eligible models use the Neural Engine for prefill when faster.
-
-The server listens on localhost without authentication by default. For LAN
-access, authentication, browser apps on other origins, and other options, see
-[server configuration](docs/server.md#server-configuration) or
-`splash serve --help`.
-[KV precision](docs/server.md#kv-cache-precision) ·
-[SSD cache](docs/server.md#ssd-cache) ·
-[Advanced memory settings](docs/server.md#memory-and-context)
-
-## Performance
-
-Selected SPEED-Bench coding prompts over HTTP on M5 Pro:
-
-- **Splash 1.0** measured the 35B and 27B on a 16-core GPU with 48 GB. Ratios are against the next-fastest engine in the launch benchmark.
-- **Splash 1.4.0** measured Flash-Next Q2_0 on a 20-core GPU with 64 GB. Ratios are against Strata serving the same GGUF.
-
-| Metric | Qwen3.6-35B-A3B | Qwen3.8-27B | Qwen3.8-Flash-Next |
-| --- | ---: | ---: | ---: |
-| Decode · short prompt | 210 tok/s (1.7×) | 74 tok/s (2.0×) | 95 tok/s (1.3×) |
-| Prefill · 32K prompt | 2,011 tok/s (1.3×) | 363 tok/s (1.2×) | 1,312 tok/s (1.3×) |
-| Cached time to first token · 32K replay | 123 ms (6.6×) | 282 ms (7.3×) | 171 ms (212×) |
-| Aggregate decode · 4 concurrent short prompts | 357 tok/s (2.0×) | 170 tok/s (3.9×) | 171 tok/s (2.4×) |
-
-[Launch benchmarks](https://inco.ai/blog/splash/) ·
-[Flash-Next benchmark](https://github.com/incoai/splash/releases/tag/1.4.0) ·
-[Run benchmarks locally](docs/validate.md#local-benchmarks) ·
-[Compare engines on your Mac](docs/validate.md#speed-against-other-engines)
-
-### GGUF against llama.cpp
-
-Same Unsloth UD-Q4_K_M weights on Metal. Decode speed in tok/s:
-
-| Model | Engine | M5 Pro, 20-core GPU | M3 Max, 40-core GPU |
-| --- | --- | ---: | ---: |
-| 27B | llama.cpp | 16 | 17 |
-| | llama.cpp with MTP | 27 | 20 |
-| | **Splash** | **74** | **92** |
-| 35B-A3B | llama.cpp | 69 | 66 |
-| | **Splash** | **175** | **209** |
-
-That is **2.5–3.2×** as fast on the 35B and **4.5–5.3×** on the 27B
-(**2.7–4.6×** against MTP).
-
-**Closely matches llama.cpp's predictions.**
-
-| Next-token agreement ↑ | 27B | 35B-A3B |
-| --- | ---: | ---: |
-| llama.cpp: CPU vs. GPU | 97.8% | 96.5–96.9% |
-| llama.cpp: single-token vs. batched | 99.65–99.75% | 97.95% |
-| **Splash vs. llama.cpp** | **99.30–99.45%** | **97.83–98.14%** |
-
-The next-token comparison used BF16 KV and `--disable-ane`.
-[Benchmark details](docs/performance.md#gguf-against-llamacpp)
-
-## Design
-
-Each supported model pairs a trained DFlash2 draft with Metal kernels for its
-shapes. The runtime, scheduler, cache, and API are shared. Weights are
-converted to the kernels' layouts as they load, with no copy on disk; kernels
-ship precompiled, with no Xcode or local tuning required.
-[How Splash works](https://inco.ai/blog/splash/)
-
-## More
-
-- [What’s new in Splash 1.8.2](docs/release-notes/1.8.2.md)
-- [Documentation](docs/README.md): configuration, API, internals, building, and testing.
-- [Issues and feedback](https://github.com/incoai/splash/issues)
-- [Apache-2.0](LICENSE). GGUF kernels include MIT-licensed material from
-  llama.cpp; see [third-party notices](THIRD_PARTY_NOTICES). Model weights keep their own licenses.
+许可证见 [LICENSE](LICENSE)，第三方声明见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)。模型与草稿权重保留各自许可证。
