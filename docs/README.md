@@ -1,6 +1,16 @@
 # Splash documentation
 
-These documents run from using Splash to working on it:
+These documents run from using Splash to working on it. For the M4 Air
+Qwen4 fork, start with the top-level [README](../README.md) and
+[README.zh-CN.md](../README.zh-CN.md).
+
+Fork-specific notes:
+
+- [M4 Air tuning notes](local-m4-air.md)
+- [Decode profile](local-m4-decode-profile.md)
+- [Decode census](local-m4-decode-census.md)
+- [MoE acceptance notes](local-m4-acceptance-moe.md)
+- [Fork release notes](release-notes/1.8.2-m4air.4.md)
 
 - [Server](server.md): building and running Splash, its server's options, where
   models are kept, API model aliases, reasoning and thinking settings, agent

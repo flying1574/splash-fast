@@ -1,13 +1,125 @@
-# Splash
+# Splash-fast
 
-> **Unofficial fork of [incoai/splash](https://github.com/incoai/splash).**
-> This repository hosts M4 Air / Qwen4 performance experiments and fork builds on top of upstream Splash.
-> Current fork release: **`1.8.2-m4air.4`** (branches `main` / `m4-air-qwen4`) — upstream Splash 1.8.2 + PR #1233 + `m4air.2` set + `m4air.3` set (`ExpertStore` 64-place staging cap, PR #1308, inline `BufferList`) + PR #1333 QSA slice (64-row block-indexer scoring, 12-bit two-pass top-k, PLE scratch reuse).
-> Upstream `incoai/splash` remains the canonical project and the source of all upstream releases.
+**Apple Silicon inference-engine fork focused on a 32 GB fanless MacBook Air M4 serving Qwen4-35B-A3B.**
 
-[![CI](https://github.com/incoai/splash/actions/workflows/ci.yml/badge.svg)](https://github.com/incoai/splash/actions/workflows/ci.yml)
+[![CI](https://github.com/flying1574/splash-fast/actions/workflows/ci.yml/badge.svg)](https://github.com/flying1574/splash-fast/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/badge/release-1.8.2--m4air.4-blue.svg)](https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.4)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Apple%20silicon-black.svg)](#quick-start)
+[![Platform](https://img.shields.io/badge/platform-macOS%2026%20arm64-black.svg)](#quick-start-fork-release)
+[![Measured on](https://img.shields.io/badge/measured%20on-MacBook%20Air%20M4%2032%20GB-0f172a.svg)](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)
+
+**简体中文**: [README.zh-CN.md](README.zh-CN.md)
+
+> **Unofficial fork of [incoai/splash](https://github.com/incoai/splash).** Upstream is the canonical project: upstream releases, documentation, the desktop app and community support come from `incoai/splash`.
+> This repository carries a small set of upstream pull requests verified on one **MacBook Air M4 32 GB**, plus fork measurement hooks (off by default).
+> Current release: **`1.8.2-m4air.4`** on `main` / `m4-air-qwen4` — upstream Splash 1.8.2 + PR #1233 + the `m4air.2` set + the `m4air.3` set + the PR #1333 QSA slice.
+
+## Why this fork exists
+
+Stock Splash already runs Qwen4-35B-A3B with DFlash2 on Apple silicon. This fork targets one narrow, measured configuration: a **fanless MacBook Air (M4, 10-core GPU, 32 GB unified memory)** where the engine gets a **24 GiB** budget, a **34.5 GiB QAT 5.2-bit MLX** model, **RadixArk DFlash2**, **`nvfp4` KV** and **128K** context.
+
+The fork changes only the engine. Model weights, draft weights, KV format, sampling and launch flags match the official Splash 1.8.2 baseline. Every fork change is an upstream PR or fix that was source-audited, built by CI, tested on the M4's Metal GPU and A/B'd on the same machine.
+
+## Measured on a MacBook Air M4 32 GB
+
+Hardware: 13-inch MacBook Air, Apple M4, 10-core GPU, 32 GB unified memory, fanless. Setup: Qwen4-35B-A3B `QAT 5.2-bit` MLX, RadixArk DFlash2, `nvfp4` KV, 128K context, 24 GiB budget, 512 output tokens, `temperature=0`.
+
+**Stock Splash 1.8.2 baseline (3 rounds per size; median TTFT and decode):**
+
+| Input | Cold TTFT | Cold decode | Hot TTFT | Hot decode |
+|---:|---:|---:|---:|---:|
+| 8K | 22.29 s | 49.6 tok/s | 0.10 s | 51.3 tok/s |
+| 16K | 53.38 s | 45.7 tok/s | 0.19 s | 48.5 tok/s |
+| 32K | 121.69 s | 34.7 tok/s | 0.32 s | 34.1 tok/s |
+| 64K | 259.94 s | 36.7 tok/s | 0.25 s | 31.2 tok/s |
+
+Cold 128K runs take about 7 minutes and 256K about 16 minutes under this budget. The machine is fanless: repeated sessions drift 20–40%, so compare versions inside the same ABBA run, not across runs. Full tables, acceptance rates, memory and raw TSVs: [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) ([English](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md) · [简体中文](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md)).
+
+**What each fork release changed, and what the A/B measured:**
+
+| Fork release | Upstream changes | Measured against previous |
+|---|---|---|
+| `1.8.2-m4air.1` | [PR #1233](https://github.com/incoai/splash/pull/1233): per-part block lists for Qwen4 QSA sparse prefill | Cold TTFT vs official 1.8.2: 32K **−5.2%**, 64K **−5.9%** |
+| `1.8.2-m4air.2` | [PR #1307](https://github.com/incoai/splash/pull/1307), [#1245](https://github.com/incoai/splash/pull/1245), [#1246](https://github.com/incoai/splash/pull/1246), [#1200](https://github.com/incoai/splash/pull/1200), [#1257](https://github.com/incoai/splash/pull/1257), [#1224](https://github.com/incoai/splash/pull/1224), [#1269](https://github.com/incoai/splash/pull/1269), [#1215](https://github.com/incoai/splash/pull/1215) subset | Cold TTFT: 8K **−5.6%**, 32K **−4.6%**, 64K **−2.2%**; decode verify cycle mean **−4.18%** |
+| `1.8.2-m4air.3` | `ExpertStore` 64-place staging cap (`ceb56d0e`), [PR #1308](https://github.com/incoai/splash/pull/1308), inline `BufferList` (`c9ada268`) | Verify cycle **−3.01%** (12-pair mean), **−7.26%** at matched thermal state; expert SSD miss reads **−33.9%**; end-to-end decode **+3.23%** |
+| `1.8.2-m4air.4` | [PR #1333](https://github.com/incoai/splash/pull/1333) QSA slice: 64-row block-indexer scoring, 12-bit two-pass top-k, PLE scratch reuse | QSA block-indexer kernel **−21% to −24%**; attention total **−3.9% to −13.1%**; output digest identical; estimated cold TTFT **−0.4% to −1.1%** |
+
+Upstream `1.9.0` and a `1.9.0-m4air.1-rc1` candidate were also compared against `1.8.2-m4air.4`. At matched thermal state the decode verify cycle was 90.2 / 90.0 / 90.5 ms (fork 1.8.2 / upstream 1.9.0 / fork 1.9.0): **no measurable gain**, so the fork stays on `1.8.2-m4air.4`. Upstream 1.9.0 also changes the persistent cache format and lowers resident experts (9,421 → 9,234). Full notes and raw data are in the [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench).
+
+## Releases and branches
+
+- Releases: <https://github.com/flying1574/splash-fast/releases> — `1.8.2-m4air.1` through `1.8.2-m4air.4`, plus experimental `1.9.0-m4air.1-rc1`. They are pre-releases of this fork, not upstream `incoai/splash` releases.
+- Current: **`1.8.2-m4air.4`** (`main` and `m4-air-qwen4`)
+  - archive: `splash-1.8.2-m4air.4-arm64-macos26.tar.gz` (~135 MB, no model weights)
+  - SHA-256: `dafd5a67d432e0698d3e2cf30724efb4f907afb90c779fcf71ee0b8113a06ee8`
+  - commit: `2a622b72e66fad62c531839a877de368ae91810d`
+- `m4-air-qwen4-1.9` keeps the 1.9.0 experiment (`1.9.0-m4air.1-rc1`).
+- Fallback: earlier releases are standalone tarballs; there is no automatic downgrade.
+
+## Quick start (fork release)
+
+### 1. Download, verify and extract
+
+```bash
+VERSION=1.8.2-m4air.4
+curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz"
+curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz.sha256"
+test "$(tr -d '[:space:]' < "splash-${VERSION}-arm64-macos26.tar.gz.sha256")" = "$(shasum -a 256 "splash-${VERSION}-arm64-macos26.tar.gz" | awk '{print $1}')"
+tar -xzf "splash-${VERSION}-arm64-macos26.tar.gz"
+cd "splash-${VERSION}-arm64-macos26"
+```
+
+The archive is a self-contained arm64 macOS 26 runtime (launcher, bundled Python, engine and Metal library). It is not a Homebrew bottle and contains no model weights.
+
+### 2. Prepare the model and draft
+
+```bash
+python3 -m pip install -U "huggingface_hub[cli]"
+mkdir -p models
+hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX --local-dir models/qat-5.2bit
+hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
+```
+
+Main model ≈ 34.5 GiB, draft ≈ 753 MiB. A ModelScope mirror is often faster from mainland China; verify hashes after downloading.
+
+### 3. Serve
+
+```bash
+./python/bin/python3 -s -u install/launcher.py serve \
+  --model local/qwen4-qat-5.2 \
+  --model-dir "$PWD/models/qat-5.2bit" \
+  --draft-model "$PWD/models/dflash2-radixark" \
+  --language-only --offline \
+  --host 127.0.0.1 --port 18800 \
+  --max-memory 24G --max-context 128K \
+  --kv-format nvfp4 --cached-states exact \
+  --persistent-cache --cache-dir "$PWD/cache/splash" --max-cache-disk 24G \
+  --served-model-name qwen4 --announce-served-name
+```
+
+The OpenAI-compatible API is then at `http://127.0.0.1:18800/v1` (model `qwen4`). For LAN access use `--host 0.0.0.0` and configure authentication (see [server configuration](docs/server.md)); Splash listens on loopback without authentication by default. Add `--lora DIR` to load a PEFT adapter. `--max-context 256K` / `272K` are manual experiments; keep 128K for daily work. `--persistent-cache` keeps the SSD prefix cache across restarts; the first cold request after a cache change pays a full prefill.
+
+## Limits
+
+- **Unofficial**: not affiliated with Inco AI. Please report fork regressions to this repository; upstream issues belong in [incoai/splash](https://github.com/incoai/splash/issues).
+- **One machine**: every number was measured on a single fanless M4 Air 32 GB, text-only (`--language-only`). No claims for other Macs, other models or vision.
+- **Fanless variance**: 20–40% between sessions; small deltas need ABBA within one session. Figures labeled estimated in the benchmark repository are estimates, not end-to-end measurements.
+- **Weights are separate**: model and draft weights (and their licenses) are not redistributed here.
+- **Pre-releases**: fork tags are not upstream releases; upstream `incoai/splash` is the canonical project.
+
+## Documentation and benchmarks
+
+- Fork tuning notes: [local-m4-air.md](docs/local-m4-air.md), [decode profile](docs/local-m4-decode-profile.md), [decode census](docs/local-m4-decode-census.md), [MoE acceptance](docs/local-m4-acceptance-moe.md).
+- Release notes: [`docs/release-notes/`](docs/release-notes) (e.g. [1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)).
+- Full benchmark story and deployment guide: [qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) ([splash-fast notes](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md) · [Plan A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/plan-a-qat-splash.md)).
+- Upstream documentation: [docs/README.md](docs/README.md).
+- License: [Apache-2.0](LICENSE), with [third-party notices](THIRD_PARTY_NOTICES). Model weights keep their own licenses.
+
+---
+
+## Upstream Splash README
+
+> The rest of this file is the upstream [incoai/splash](https://github.com/incoai/splash) README, kept for reference. For the M4 Air fork release above, use the fork quick start; upstream instructions refer to upstream releases and the app.
 
 **A local inference engine for Apple silicon, built around the model.**
 
