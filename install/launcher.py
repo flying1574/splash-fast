@@ -784,8 +784,8 @@ def _parse_port(value):
 
 def _version():
     if not paths.PACKAGED:
-        return "Splash (source checkout)"
-    return "Splash " + str(
+        return "Splash-fast (source checkout)"
+    return "Splash-fast " + str(
         json.loads((paths.ROOT / "release.json").read_text())["version"]
     )
 

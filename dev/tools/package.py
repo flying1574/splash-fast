@@ -106,7 +106,7 @@ SOURCE_FOLDERS = (
 # Splash's license and the notices of the third-party code it ships.
 LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES")
 # The GitHub repository releases are published from.
-REPOSITORY = "incoai/splash"
+REPOSITORY = "flying1574/splash-fast"
 # The engine's files in build/, and the host-step spin's library beside them
 # when the build has one: a Metal compiler that refuses its kernel leaves none
 # (Makefile, HOST_STEP_LIB), and the engine then runs awake host steps without

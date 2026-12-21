@@ -1,0 +1,45 @@
+# 版本映射表
+
+Splash-fast 使用**自己的**发布版本号（`主.次.修订`，无 `v` 前缀），不跟随上游 Splash 的版本号。本表记录每个 Splash-fast 版本对应的上游 Splash 基线和提交、包含的上游 PR/修复，以及在同一台无风扇 MacBook Air M4 32GB 上的实测效果。
+
+**English**: [VERSIONS.md](VERSIONS.md)
+
+规则：
+
+- 引擎行为只通过上游 Splash 提交/PR，或下表列出的小型项目修复来改变。
+- 本项目不代表上游背书；上游 Splash（`incoai/splash`）仍是正式项目。
+- 上游 Splash 版本记录在表里，不写进我们的标签。`主` 变化对应不兼容的磁盘缓存/运行时格式；`次` 对应引擎或内核改进；`修订` 对应不改变行为的修复（`-rc.N` 为预发布）。
+- M4 Air 数据均来自同一台无风扇 MacBook Air M4 32GB，配置为 Qwen4-35B-A3B QAT 5.2-bit MLX + RadixArk DFlash2 + `nvfp4` KV + 128K 上下文 + 24 GiB 预算；完整方法和原始数据见 [实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)。
+
+## 本仓库的发布版本
+
+| Splash-fast | 日期 | 上游 Splash 基线 | 包含的上游改动 | M4 Air 上测到的优化 |
+|---|---|---|---|---|
+| `1.0.0` | 2026-12-21 | Splash **1.8.2**（`dc47951c`） | [PR #1233](https://github.com/incoai/splash/pull/1233)；[PR #1307](https://github.com/incoai/splash/pull/1307)、[#1245](https://github.com/incoai/splash/pull/1245)、[#1246](https://github.com/incoai/splash/pull/1246)、[#1200](https://github.com/incoai/splash/pull/1200)、[#1257](https://github.com/incoai/splash/pull/1257)、[#1224](https://github.com/incoai/splash/pull/1224)、[#1269](https://github.com/incoai/splash/pull/1269)、[#1215](https://github.com/incoai/splash/pull/1215) 子集；`ExpertStore` 64 槽暂存上限（`ceb56d0e`）、[PR #1308](https://github.com/incoai/splash/pull/1308)、内联 `BufferList`（`c9ada268`）；[PR #1333](https://github.com/incoai/splash/pull/1333) QSA 切片 | 相对官方 Splash 1.8.2 的累计收益：#1233 让冷 TTFT −5.2%（32K）/−5.9%（64K）；PR 集合再让冷 TTFT −5.6%（8K）/−4.6%（32K）/−2.2%（64K），Decode 验证周期均值 −4.18%；Decode 集合让验证周期 −3.01%（同热态 −7.26%），专家 SSD 读次 −33.9%；#1333 让 QSA block-indexer 内核 −21% 至 −24%，折算冷 TTFT −0.4% 至 −1.1%。这是首个独立版本，引擎代码与旧 fork 快照 `1.8.2-m4air.4` 相同。 |
+
+上游 1.9.0 实验没有发布对应版本；见下面旧版本沿革。
+
+## 旧版本沿革（独立版本号之前）
+
+以下标签来自旧 fork 仓库，是 1.0.0 之前的版本快照。除注明外，上游基线均为 Splash 1.8.2（`dc47951c`）。列出这里是为了保留历史与实测数据。
+
+| 旧标签 | 新增的上游改动 | M4 Air 上的单步实测 |
+|---|---|---|
+| `1.8.2-m4air.1` | [PR #1233](https://github.com/incoai/splash/pull/1233)：Qwen4 QSA 稀疏 Prefill 的 per-part block list | 相对官方 1.8.2 冷 TTFT：32K **−5.2%**，64K **−5.9%** |
+| `1.8.2-m4air.2` | [#1307](https://github.com/incoai/splash/pull/1307)、[#1245](https://github.com/incoai/splash/pull/1245)、[#1246](https://github.com/incoai/splash/pull/1246)、[#1200](https://github.com/incoai/splash/pull/1200)、[#1257](https://github.com/incoai/splash/pull/1257)、[#1224](https://github.com/incoai/splash/pull/1224)、[#1269](https://github.com/incoai/splash/pull/1269)、[#1215](https://github.com/incoai/splash/pull/1215) 子集 | 冷 TTFT：8K **−5.6%**、32K **−4.6%**、64K **−2.2%**；Decode 验证周期均值 **−4.18%** |
+| `1.8.2-m4air.3` | `ExpertStore` 64 槽暂存上限（`ceb56d0e`）、[PR #1308](https://github.com/incoai/splash/pull/1308)、内联 `BufferList`（`c9ada268`） | 验证周期 **−3.01%**（12 组均值），同热态稳态轮 **−7.26%**；专家 SSD 读次 **−33.9%**；端到端 Decode **+3.23%** |
+| `1.8.2-m4air.4` → **`1.0.0`** | [PR #1333](https://github.com/incoai/splash/pull/1333) QSA 切片：64 行 block-indexer 评分、12-bit 两遍 Top-K、PLE Scratch 复用 | QSA block-indexer 内核 **−21% 至 −24%**；注意力层合计 **−3.9% 至 −13.1%**；输出摘要逐位一致；折算冷 TTFT **−0.4% 至 −1.1%** |
+| `1.9.0-m4air.1-rc1`（未采用） | 上游 Splash **1.9.0** + [PR #1308](https://github.com/incoai/splash/pull/1308) + M4 测量钩子 | 同热态验证周期 90.2 / 90.0 / 90.5 ms（Splash-fast 1.8.2 / 官方 1.9.0 / Splash-fast 1.9.0）；没有可测收益，且上游 1.9.0 会改变持久缓存格式、常驻专家从 9,421 降到 9,234。不包含在 `1.0.0` 中。 |
+
+## 各改动详情
+
+- **PR #1233** — Qwen4 QSA 稀疏 Prefill 的 per-part block list；输出变化仅限 BF16 舍入顺序。
+- **内核 / Decode PR 集** — #1307（稀疏注意力 block 基址指针、NVFP4 展开、GQA 步进）、#1245（单 split 注意力 reduce 快路径）、#1246（GDN prefill scan 每 lane 两状态行）、#1200（greedy argmax `float4` 向量化）、#1257（Prefill PLE `pread` 移出主循环）、#1224（Prefill 阶段复用 target 临时显存给 draft context）、#1269（SSD reader 8 块批量领取）、#1215 子集（打包 token 索引 `uint32`、并行重建索引、减少扫描）。
+- **Decode 集** — `ExpertStore` 暂存上限 256 → 64 槽并加 `retireAhead()`（释放约 495 MiB 给常驻路由专家，9,153 → 9,417 / 10,240）；PR #1308 为 DFlash2 草稿 LM head 等小 M 投影实例化融合 `_f32` GGUF Decode 内核；`c9ada268` 内联绑定 `BufferList`，去掉每层 dispatch 的堆分配。
+- **PR #1333 QSA 切片** — `BLOCK_INDEXER_PREFILL_ROWS = 64`（每个暂存 block index 服务 64 个 query）、Prefill 与 verify-tree 的多步 `scoreGroups`、12-bit 两遍 Radix Top-K（每行只读 2 遍评分，block ID 全程 `uint32`，支持 256K / 65,536 blocks）、流式 PLE Scratch 复用（`carried = false`），以及 M4 10 核 staged K-split 保护。未包含 #1333 的 Fine-Row（17–192 行）和 64-lane 并发部分：单请求 DFlash2 验证行数更少，不走这些路径。
+
+## 上游同步策略
+
+- 每一行都记录上游 Splash 版本和提交。上游出新版本时，先在这台 M4 Air 上按实测仓库同样的 A/B 规则对比，再决定是否进入新的 Splash-fast 版本。
+- 上游 `1.9.0` 已测但 `1.0.0` **不采用**：单请求没有可测收益，持久缓存格式要重建，常驻专家还会减少。
+- 本仓库中没有对应上游 PR 链接的改动都是项目专属修复，发布前必须登记在本表里。
