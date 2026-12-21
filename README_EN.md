@@ -95,7 +95,7 @@ Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. Configurat
 | Dimension | Upstream Splash 1.8.2 | Upstream Splash 1.9.0 | Splash-fast 1.0.0 |
 | :--- | :--- | :--- | :--- |
 | **Base commit** | `dc47951c` (2026-12-14) | `5ec5eb71` (2026-12-20, 41 commits after 1.8.2) | 1.8.2 + selected upstream PRs/fixes |
-| **M4 Air result** | Baseline; slower cold TTFT and decode cycle than 1.0.0 | Three-way ABBA at matched thermal state: 90.0 ms verify cycle, **no single-request difference** vs 1.0.0's 90.2 ms | 90.2 ms at matched thermal state; cold TTFT gains over 1.8.2 are shown above |
+| **M4 Air result** | Baseline; cold TTFT and decode cycle unoptimized (step-by-step A/B of 1.0.0 is shown above) | Three-way ABBA at matched thermal state: 90.0 ms verify cycle, **no single-request difference** vs 1.0.0's 90.2 ms | 90.2 ms at matched thermal state; measured step-by-step gains are shown above |
 | **Persistent cache** | Format v2 | Format **v3** (RoPE fix; switching requires rebuilding the 23 GB cache) | Format **v2** (no rebuild) |
 | **Resident routed experts** | — | Default concurrent planning: 9,421 → **9,234** / 10,240 (9,298 with `--max-concurrent-requests 1`) | 9,421 / 10,240 (measured for 1.0.0) |
 | **Pros** | Stable, upstream baseline, compatible with existing cache | Newer upstream kernels (row-aware projections, GDN/attention tiling, M3/M4 8-row alignment), sparse decode workspace allocation, RoPE frequency fix, compressed prompt index, concurrency limit 64; more features and correctness fixes | Only changes verified as effective or safe on M4 Air: QSA sparse prefill, decode cycle, expert SSD reads, QSA indexer; same cache format; default-off M4 measurement hooks; continuing on-machine regression |
