@@ -51,6 +51,7 @@ Upstream `1.9.0` and a `1.9.0-m4air.1-rc1` candidate were also compared against 
 Splash-fast uses its own version numbers (`MAJOR.MINOR.PATCH`), independent of upstream Splash. Each version records its upstream Splash base, included upstream PRs and measured optimizations in [VERSIONS.md](VERSIONS.md).
 
 - Releases: <https://github.com/flying1574/splash-fast/releases> — current **`1.0.0`**.
+- Archives are built and published by the `Splash-fast release` workflow (`.github/workflows/m4-air-release.yml`) from the tagged commit.
 - Current: **`1.0.0`** (`main` and `m4-air-qwen4`)
   - archive: `splash-1.0.0-arm64-macos26.tar.gz` (~135 MB, no model weights)
   - SHA-256 and commit: on the [release page](https://github.com/flying1574/splash-fast/releases/tag/1.0.0)

@@ -58,6 +58,7 @@
 Splash-fast 使用独立的版本号（`主.次.修订`），不跟随上游 Splash 的版本号。每个版本对应的上游 Splash 基线和包含的 PR 记录在 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md)。
 
 - 发布页：<https://github.com/flying1574/splash-fast/releases> —— 当前 **`1.0.0`**。
+- 归档由 `Splash-fast release` 工作流（`.github/workflows/m4-air-release.yml`）从带标签的提交构建并发布。
 - 当前：**`1.0.0`**（`main` 与 `m4-air-qwen4`）
   - 归档：`splash-1.0.0-arm64-macos26.tar.gz`（约 135 MB，不含模型权重）
   - SHA-256 与提交：见[发布页](https://github.com/flying1574/splash-fast/releases/tag/1.0.0)
