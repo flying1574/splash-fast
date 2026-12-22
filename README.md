@@ -12,7 +12,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/flying1574/splash-fast/releases"><strong>发布版本 1.0.0</strong></a>
+  <a href="https://github.com/flying1574/splash-fast/releases"><strong>发布版本 1.0.1</strong></a>
   &nbsp;·&nbsp;
   <a href="#-实机性能"><strong>实机性能</strong></a>
   &nbsp;·&nbsp;
@@ -56,9 +56,9 @@
 | :--- | :--- |
 | 🎯 **目标明确** | 只服务一个配置：无风扇 MacBook Air M4（10 核 GPU / 32 GB）、24 GiB 引擎预算、QAT 5.2-bit、RadixArk DFlash2、NVFP4 KV、128K 上下文 |
 | 📏 **同机 A/B** | 每个改动集都按 ABBA 顺序测冷/热请求，长上下文用内核对等验证，并记录接受率、内存压力与热状态 |
-| 🧯 **低风险升级** | 保持持久缓存格式 v2，升级到 1.0.0 不需要重建 23G 前缀缓存；模型权重、草稿权重、KV 格式均不变 |
+| 🧯 **升级说明** | 1.0.1（对应上游 1.9.1）采用持久缓存格式 v3（RoPE 修正），旧的 23–25G v2 缓存不再复用，首次长会话需重建；模型权重、草稿权重、KV 格式不变 |
 | 🔍 **结果透明** | 原始 TSV、方法、失败实验和 1.9.0 对照都在[实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)公开 |
-| 🧩 **版本可追溯** | 自有版本号 `1.0.0`，每一版对应的上游基线、包含的改动和实测结果见 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) |
+| 🧩 **版本可追溯** | 当前独立版本 `1.0.1`（对应上游 Splash 1.9.1；`1.0.0` 保留回退），每一版对应的上游基线、包含的改动和实测结果见 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) |
 
 ---
 
@@ -66,6 +66,14 @@
 ## 📊 实机性能
 
 测试平台：MacBook Air M4，10 核 GPU，32 GB 统一内存，无风扇。配置：Qwen4-35B-A3B QAT 5.2-bit MLX、RadixArk DFlash2、NVFP4 KV、128K 上下文、24 GiB 预算、512 输出 token、`temperature=0`。
+
+### 0. 当前版本：`1.0.1`（对应上游 Splash 1.9.1，2026-12-22）
+
+- 基于官方 Splash 1.9.1（`4250b866`），只保留默认关闭的 M4 测量钩子；不包含 PR #1308（rc1 实测没有 Prefill 增益，且 Decode/接受率不稳）。
+- 相对 `1.0.0`：方案 A 的 8K/32K/64K/128K 冷 TTFT 中位数分别约 **−12.9% / −10.2% / −8.9% / −7.2%**（来自 1.9.1 候选对 1.0.0 的 ABBA，主要由上游 1.9.1 的 Prefill/prefix 改动贡献）。
+- 相对官方 1.9.1：128K 三轮同热态 ABBA 冷 TTFT 中位数 **400.38 s vs 410.69 s**、冷 Prefill **329 vs 321 tok/s**、冷 Decode **35.3 vs 36.3 tok/s**、冷接受率 **0.369 vs 0.363**；差异在无风扇热漂移内，没有独立增益。
+- 代价：持久缓存格式 v3，旧的 v2 缓存需重建一次；常驻路由专家 **9,300 vs 9,368 / 10,240**；输出与 1.8.2 不逐位一致。
+- 下面的图 1–2 展示 `1.0.0` 时期的基线/优化阶梯；`1.0.1` 的数据见上方与 [发布说明](docs/release-notes/1.0.1.md)。候选预发布标签 `1.9.1-m4air.1-rc1/rc2` 仅作为构建快照，正式发布统一记为 `1.0.1`。
 
 ### 1. M4 Air 基线与优化阶梯
 
@@ -90,7 +98,7 @@
 
 ## 🔍 上游对比
 
-> **版本说明：上游没有发布 1.8.3。** Splash 官方 tag 从 **1.8.2**（2026-12-14，`dc47951c`）直接跳到 **1.9.0**（2026-12-20，`5ec5eb71`）。Splash-fast **1.0.0 基于上游 Splash 1.8.2**，并吸收了经本机验证的上游 PR 与修复；上游 1.9.0 我们也构建了候选并完成了三方实测，结论是暂不采用。
+> **版本说明：上游没有发布 1.8.3。** Splash 官方 tag 从 **1.8.2**（2026-12-14，`dc47951c`）跳到 **1.9.0**（2026-12-20，`5ec5eb71`），随后发布 **1.9.1**（`4250b866`）。当前独立版本 **`1.0.1` 对应上游 Splash 1.9.1**；与官方 1.9.1 在方案 A 128K 三轮同热态测试中基本等价，之前对 `1.0.0` 的 Prefill 提升来自上游 1.9.1。下表保留 `1.0.0` 时期对 1.9.0 的历史对照。
 
 | 维度 | 上游 Splash 1.8.2 | 上游 Splash 1.9.0 | Splash-fast 1.0.0 |
 | :--- | :--- | :--- | :--- |
@@ -121,7 +129,7 @@
 ### 1. 下载、校验并解压
 
 ```bash
-VERSION=1.0.0
+VERSION=1.0.1
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz"
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz.sha256"
 test "$(tr -d '[:space:]' < "splash-${VERSION}-arm64-macos26.tar.gz.sha256")" = "$(shasum -a 256 "splash-${VERSION}-arm64-macos26.tar.gz" | awk '{print $1}')"
@@ -165,13 +173,12 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
 
 Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随上游 Splash 的版本号。
 
-- 当前发布：**`1.0.0`**（`main` 与 `m4-air-qwen4`）
-  - 归档：`splash-1.0.0-arm64-macos26.tar.gz`（约 135 MB，不含模型权重）
-  - 发布页：[Releases](https://github.com/flying1574/splash-fast/releases) · [1.0.0](https://github.com/flying1574/splash-fast/releases/tag/1.0.0)
+- 当前发布：**`1.0.1`**（独立版本号，对应上游 Splash 1.9.1；`main` 与 `m4-air-qwen4`，`1.0.0` 保留为回退）
+  - 归档：`splash-1.0.1-arm64-macos26.tar.gz`（约 135 MB，不含模型权重）
+  - 发布页：[Releases](https://github.com/flying1574/splash-fast/releases) · [1.0.1](https://github.com/flying1574/splash-fast/releases/tag/1.0.1)
   - 归档由 `Splash-fast release` 工作流（`.github/workflows/m4-air-release.yml`）从带标签的提交构建并发布。
 - 完整映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md) —— 本项目版本 ↔ 上游 Splash 基线 ↔ 包含的 PR/修复 ↔ 实测优化点，以及旧标签 `1.8.2-m4air.1`–`.4` 的沿革。
-- `m4-air-qwen4-1.9` 保留上游 1.9.0 实验（未采用）。
-- 回退：旧版本归档独立存放，需手动切换，没有自动降级。
+- 回退：`1.0.0` 归档独立存放，需手动切换，没有自动降级。
 
 ---
 
@@ -188,7 +195,7 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 
 - 版本映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md)
 - M4 Air 调优笔记：[local-m4-air.md](docs/local-m4-air.md)、[decode 剖析](docs/local-m4-decode-profile.md)、[decode 统计](docs/local-m4-decode-census.md)、[MoE 接受率](docs/local-m4-acceptance-moe.md)
-- 发布说明：[1.0.0](docs/release-notes/1.0.0.md)，以及历史快照（[1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md)、[1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md)、[1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md)、[1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)）
+- 发布说明：[1.0.1](docs/release-notes/1.0.1.md)、[1.0.0](docs/release-notes/1.0.0.md)，以及历史快照（[1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md)、[1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md)、[1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md)、[1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)）
 - 完整实测记录与部署指南：[qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)（[splash-fast 说明](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md) · [方案 A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/plan-a-qat-splash.md)）
 - 引擎文档：[docs/README.md](docs/README.md)
 
@@ -196,7 +203,7 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 
 ## Models
 
-Splash-fast 1.0.0 继续使用上游的模型目录；日常方案 A 固定使用 Qwen4-35B-A3B QAT 5.2-bit（见[快速开始](#-快速开始)）。上游编排的其他可用模型如下：
+Splash-fast 1.0.1 继续使用上游的模型目录；日常方案 A 固定使用 Qwen4-35B-A3B QAT 5.2-bit（见[快速开始](#-快速开始)）。上游编排的其他可用模型如下：
 
 | Model | GGUF example | MLX example |
 | --- | --- | --- |
@@ -212,6 +219,6 @@ Splash-fast 1.0.0 继续使用上游的模型目录；日常方案 A 固定使�
 
 ## 📄 来源与许可证
 
-引擎源码源自上游 [Splash](https://github.com/incoai/splash) 1.8.2（Apache-2.0），并包含 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) 列出的上游 PR/修复；原始引擎文档保存在 `docs/`。本项目是独立维护的仓库，不代表上游背书。
+引擎源码源自上游 [Splash](https://github.com/incoai/splash) 1.9.1（Apache-2.0），并包含 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) 列出的上游 PR/修复与默认关闭的 M4 测量钩子；原始引擎文档保存在 `docs/`。本项目是独立维护的仓库，不代表上游背书。
 
 许可证见 [LICENSE](LICENSE)，第三方声明见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)。模型与草稿权重保留各自许可证。

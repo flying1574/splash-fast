@@ -8,13 +8,14 @@ Rules:
 
 - Engine behavior is only changed by upstream Splash commits/PRs or small project-specific fixes that are listed in the table.
 - A release never implies upstream endorsement; upstream Splash (`incoai/splash`) remains the canonical project.
-- Upstream Splash version is recorded in the table, not encoded in our tag. `MAJOR` changes for incompatible on-disk cache/runtime format changes; `MINOR` for engine or kernel improvements; `PATCH` for fixes without behavior change (`-rc.N` suffixes are pre-releases).
+- Releases use independent version numbers (`MAJOR.MINOR.PATCH`), mapped to the upstream base in this table; `-rc.N` is only a pre-release build snapshot. `1.9.1-m4air.1-rc1/rc2` were upstream-1.9.1 candidate build tags; the public release is **`1.0.1`**.
 - All M4 Air numbers are from one fanless MacBook Air M4 32 GB with Qwen4-35B-A3B QAT 5.2-bit MLX + RadixArk DFlash2 + `nvfp4` KV + 128K context + 24 GiB budget; raw data and full methods are in the [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench).
 
 ## Releases of this repository
 
 | Splash-fast | Date | Upstream Splash base | Upstream changes included | Optimizations measured on the M4 Air |
 |---|---|---|---|---|
+| `1.0.1` | 2026-12-22 | Splash **1.9.1** (`4250b866`) | Upstream 1.9.1 unchanged; only default-off M4 measurement hooks (PR #1308 removed) | Plan A vs `1.0.0`: 8K/32K/64K/128K cold TTFT about **−12.9% / −10.2% / −8.9% / −7.2%**. Vs official 1.9.1, 128K three-round matched-thermal: cold TTFT 400.38 vs 410.69 s, cold decode 35.3 vs 36.3 tok/s, acceptance 0.369 vs 0.363 — no independent gain. Cache format v3, old v2 cache needs a rebuild |
 | `1.0.0` | 2026-12-21 | Splash **1.8.2** (`dc47951c`) | [PR #1233](https://github.com/incoai/splash/pull/1233); [PR #1307](https://github.com/incoai/splash/pull/1307), [#1245](https://github.com/incoai/splash/pull/1245), [#1246](https://github.com/incoai/splash/pull/1246), [#1200](https://github.com/incoai/splash/pull/1200), [#1257](https://github.com/incoai/splash/pull/1257), [#1224](https://github.com/incoai/splash/pull/1224), [#1269](https://github.com/incoai/splash/pull/1269), [#1215](https://github.com/incoai/splash/pull/1215) subset; `ExpertStore` 64-place staging cap (`ceb56d0e`), [PR #1308](https://github.com/incoai/splash/pull/1308), inline `BufferList` (`c9ada268`); [PR #1333](https://github.com/incoai/splash/pull/1333) QSA slice | Cumulative on top of official Splash 1.8.2: cold TTFT −5.2% (32K) / −5.9% (64K) from #1233, a further −5.6% (8K) / −4.6% (32K) / −2.2% (64K) and decode verify cycle −4.18% from the PR set, verify cycle −3.01% overall (−7.26% matched thermal) and expert SSD miss reads −33.9% from the decode set; QSA block-indexer kernel −21% to −24% and estimated cold TTFT −0.4% to −1.1% from #1333. First independent release; same engine code as the legacy `1.8.2-m4air.4` fork snapshot. |
 
 No release has been cut for the upstream 1.9.0 experiment; see the legacy lineage below.
@@ -30,6 +31,8 @@ These are the pre-1.0 snapshot tags from the legacy repository. They share the s
 | `1.8.2-m4air.3` | `ExpertStore` 64-place staging cap (`ceb56d0e`), [PR #1308](https://github.com/incoai/splash/pull/1308), inline `BufferList` (`c9ada268`) | Verify cycle **−3.01%** (12-pair mean), **−7.26%** at matched thermal state; expert SSD miss reads **−33.9%**; end-to-end decode **+3.23%** |
 | `1.8.2-m4air.4` → **`1.0.0`** | [PR #1333](https://github.com/incoai/splash/pull/1333) QSA slice: 64-row block-indexer scoring, 12-bit two-pass top-k, PLE scratch reuse | QSA block-indexer kernel **−21% to −24%**; attention total **−3.9% to −13.1%**; output digest identical; estimated cold TTFT **−0.4% to −1.1%** |
 | `1.9.0-m4air.1-rc1` (not adopted) | Upstream Splash **1.9.0** + [PR #1308](https://github.com/incoai/splash/pull/1308) + M4 measurement hooks | Matched-thermal verify cycle 90.2 / 90.0 / 90.5 ms (Splash-fast 1.8.2 / upstream 1.9.0 / Splash-fast 1.9.0); no measurable gain, and upstream 1.9.0 changes the persistent cache format and lowers resident experts (9,421 → 9,234). Not part of `1.0.0`. |
+| `1.9.1-m4air.1-rc1` (not adopted) | Upstream Splash **1.9.1** + [PR #1308](https://github.com/incoai/splash/pull/1308) + M4 measurement hooks | Plan A 8K/32K/64K/128K against official 1.9.1 showed no measurable prefill gain and lower cold decode/acceptance (128K acceptance 0.357 vs 0.456); PR #1308 was removed for rc2 |
+| `1.9.1-m4air.1-rc2` → **`1.0.1`** | Upstream Splash **1.9.1** + M4 measurement hooks | 128K three-round matched-thermal equivalent to official 1.9.1 (cold TTFT 400.38 vs 410.69 s, cold acceptance 0.369 vs 0.363); promoted after removing #1308, finalized as independent version `1.0.1` |
 
 ## Per-change details
 

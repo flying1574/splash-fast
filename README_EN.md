@@ -12,7 +12,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/flying1574/splash-fast/releases"><strong>Release 1.0.0</strong></a>
+  <a href="https://github.com/flying1574/splash-fast/releases"><strong>Release 1.0.1</strong></a>
   &nbsp;·&nbsp;
   <a href="#-benchmarks"><strong>Benchmarks</strong></a>
   &nbsp;·&nbsp;
@@ -56,9 +56,9 @@
 | :--- | :--- |
 | 🎯 **One clear target** | 32 GB fanless MacBook Air M4 (10-core GPU), 24 GiB engine budget, QAT 5.2-bit, RadixArk DFlash2, NVFP4 KV, 128K context |
 | 📏 **Same-machine A/B** | Every change set is tested in ABBA order (cold/hot), with kernel-level equivalence for long-context QSA and recorded acceptance, memory pressure and thermal state |
-| 🧯 **Low-risk upgrade** | Persistent cache stays on format v2: moving to 1.0.0 does not require rebuilding the 23 GB prefix cache. Model weights, draft weights and KV format are unchanged |
+| 🧯 **Upgrade note** | `1.0.1` (mapped to upstream Splash 1.9.1) uses persistent cache format v3 (RoPE fix): the old 23–25 GB v2 cache is not reused and the first long session needs a rebuild. Model weights, draft weights and KV format are unchanged |
 | 🔍 **Open results** | Raw TSVs, methods, negative experiments and the upstream 1.9.0 comparison are public in the [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) |
-| 🧩 **Traceable versions** | Our own version numbers (`1.0.0`); each release maps to its upstream base, included changes and measured results in [VERSIONS.md](VERSIONS.md) |
+| 🧩 **Traceable versions** | Current independent release `1.0.1` (mapped to upstream Splash 1.9.1; `1.0.0` stays as fallback); each release maps to its upstream base, included changes and measured results in [VERSIONS.md](VERSIONS.md) |
 
 ---
 
@@ -66,6 +66,14 @@
 ## 📊 Benchmarks
 
 Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. Configuration: Qwen4-35B-A3B QAT 5.2-bit MLX, RadixArk DFlash2, NVFP4 KV, 128K context, 24 GiB budget, 512 output tokens, `temperature=0`.
+
+### 0. Current release: `1.0.1` (mapped to upstream Splash 1.9.1, 2026-12-22)
+
+- Built on official Splash 1.9.1 (`4250b866`) with only the default-off M4 measurement hooks; PR #1308 is not included (rc1 showed no prefill gain and variable decode/acceptance).
+- Versus `1.0.0`: Plan A cold TTFT medians at 8K/32K/64K/128K improved about **−12.9% / −10.2% / −8.9% / −7.2%** (1.9.1 candidate vs 1.0.0 ABBA; attributed mainly to upstream 1.9.1 prefill/prefix changes).
+- Versus official 1.9.1: 128K three-round matched-thermal ABBA cold TTFT median **400.38 s vs 410.69 s**, cold prefill **329 vs 321 tok/s**, cold decode **35.3 vs 36.3 tok/s**, cold acceptance **0.369 vs 0.363** — inside fanless thermal drift, no independent gain.
+- Cost: persistent cache format v3 requires one rebuild of the old v2 cache; resident routed experts **9,300 vs 9,368 / 10,240**; outputs are not bit-identical to 1.8.2.
+- Figures 1–2 below show the `1.0.0` baseline/optimization ladder; `1.0.1` numbers are above and in the [release notes](docs/release-notes/1.0.1.md). Pre-release tags `1.9.1-m4air.1-rc1/rc2` were build snapshots; the public release number is `1.0.1`.
 
 ### 1. M4 Air baseline and optimization ladder
 
@@ -90,7 +98,7 @@ Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. Configurat
 
 ## 🔍 Upstream comparison
 
-> **Version note: upstream never released 1.8.3.** The official Splash tags jump from **1.8.2** (2026-12-14, `dc47951c`) to **1.9.0** (2026-12-20, `5ec5eb71`). Splash-fast **1.0.0 is based on upstream Splash 1.8.2**, plus the upstream PRs/fixes verified on this machine. We also built a candidate from upstream 1.9.0 and ran the three-way test; it is not adopted for 1.0.0.
+> **Version note: upstream never released 1.8.3.** The official Splash tags jump from **1.8.2** (2026-12-14, `dc47951c`) to **1.9.0** (2026-12-20, `5ec5eb71`), then **1.9.1** (`4250b866`). Current independent release **`1.0.1` maps to upstream Splash 1.9.1**; against official 1.9.1 in a 128K three-round matched-thermal Plan A test it is equivalent, and the prefill gain seen versus `1.0.0` comes from upstream 1.9.1. The table below is the historical `1.0.0` versus 1.9.0 comparison.
 
 | Dimension | Upstream Splash 1.8.2 | Upstream Splash 1.9.0 | Splash-fast 1.0.0 |
 | :--- | :--- | :--- | :--- |
@@ -121,7 +129,7 @@ Same model weights and KV format: Qwen4-35B-A3B QAT 5.2-bit MLX (34.5 GiB), Radi
 ### 1. Download, verify and extract
 
 ```bash
-VERSION=1.0.0
+VERSION=1.0.1
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz"
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz.sha256"
 test "$(tr -d '[:space:]' < "splash-${VERSION}-arm64-macos26.tar.gz.sha256")" = "$(shasum -a 256 "splash-${VERSION}-arm64-macos26.tar.gz" | awk '{print $1}')"
@@ -165,13 +173,12 @@ The OpenAI-compatible API is then at `http://127.0.0.1:18800/v1` (model `qwen4`)
 
 Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not upstream Splash's version numbers.
 
-- Current release: **`1.0.0`** (`main` and `m4-air-qwen4`)
-  - Archive: `splash-1.0.0-arm64-macos26.tar.gz` (~135 MB, no model weights)
-  - Release: [Releases](https://github.com/flying1574/splash-fast/releases) · [1.0.0](https://github.com/flying1574/splash-fast/releases/tag/1.0.0)
+- Current release: **`1.0.1`** (independent version, mapped to upstream Splash 1.9.1; `main` and `m4-air-qwen4`, with `1.0.0` as fallback)
+  - Archive: `splash-1.0.1-arm64-macos26.tar.gz` (~135 MB, no model weights)
+  - Release: [Releases](https://github.com/flying1574/splash-fast/releases) · [1.0.1](https://github.com/flying1574/splash-fast/releases/tag/1.0.1)
   - Archives are built and published by the `Splash-fast release` workflow (`.github/workflows/m4-air-release.yml`) from the tagged commit.
 - Full map: [VERSIONS.md](VERSIONS.md) · [简体中文](VERSIONS.zh-CN.md) — our version ↔ upstream Splash base ↔ included PRs/fixes ↔ measured optimizations, plus the legacy `1.8.2-m4air.1`–`.4` lineage.
-- `m4-air-qwen4-1.9` keeps the upstream 1.9.0 experiment (not adopted).
-- Fallback: older releases are standalone tarballs; there is no automatic downgrade.
+- Fallback: `1.0.0` is a standalone archive; there is no automatic downgrade.
 
 ---
 
@@ -188,7 +195,7 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 
 - Version map: [VERSIONS.md](VERSIONS.md) · [简体中文](VERSIONS.zh-CN.md)
 - M4 Air tuning notes: [local-m4-air.md](docs/local-m4-air.md), [decode profile](docs/local-m4-decode-profile.md), [decode census](docs/local-m4-decode-census.md), [MoE acceptance](docs/local-m4-acceptance-moe.md)
-- Release notes: [1.0.0](docs/release-notes/1.0.0.md), and historical snapshots ([1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md))
+- Release notes: [1.0.1](docs/release-notes/1.0.1.md), [1.0.0](docs/release-notes/1.0.0.md), and historical snapshots ([1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md))
 - Full benchmark story and deployment guide: [qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) ([splash-fast notes](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md) · [Plan A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/plan-a-qat-splash.md))
 - Engine documentation: [docs/README.md](docs/README.md)
 
@@ -196,6 +203,6 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 
 ## 📄 Origin and license
 
-The engine source comes from upstream [Splash](https://github.com/incoai/splash) 1.8.2 (Apache-2.0), including the upstream PRs/fixes listed in [VERSIONS.md](VERSIONS.md); the original engine documentation is under `docs/`. This is an independently maintained repository and is not endorsed by upstream.
+The engine source comes from upstream [Splash](https://github.com/incoai/splash) 1.9.1 (Apache-2.0), including the upstream PRs/fixes listed in [VERSIONS.md](VERSIONS.md) and default-off M4 measurement hooks; the original engine documentation is under `docs/`. This is an independently maintained repository and is not endorsed by upstream.
 
 See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). Model and draft weights keep their own licenses.
