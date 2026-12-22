@@ -18,7 +18,7 @@
 // which keeps a block's id) and from cached blocks: lanes of one tile at a
 // lane cap of 8, lanes of 12 rows at a cap of 16, whose tiles' lists follow
 // the lanes before them, and lanes of 5 rows at a cap of 16, whose second
-// tile's list is empty.
+// tile's lists are empty.
 #include "AttentionFixture.hpp"
 #include "TestAdmission.hpp"
 #include "TestBuffers.hpp"
@@ -104,10 +104,10 @@ std::vector<uint32_t> blocksOf(uint32_t first, uint32_t end) {
 using Lanes = std::vector<std::shared_ptr<const KvPageSources>>;
 
 // Resolves each lane's list of `blocks`, ascending, which every row of the
-// lane's one list selects (a part of a tile, SPLASH_SPARSE_PARTS; the tile's
-// other lists hold nothing), in a command of its own that makes the lists first, as QSA's
-// selection does (PagedAttention::addBlockLists of the rows' masks, the rows
-// past every block); returns each lane's locations.
+// lane's first tile part selects (the lists leave its second part's empty),
+// in a command of its own that makes the lists first, as QSA's selection
+// does (PagedAttention::addBlockLists of the rows' masks, the rows past every
+// block); returns each lane's locations.
 std::vector<std::vector<uint32_t>> resolve(MetalBackend &backend, KvBlockCache &cache, uint32_t layer,
                                            const Lanes &lanes, const std::vector<std::vector<uint32_t>> &blocks,
                                            const std::shared_ptr<KvReadStats> &stats) {
@@ -125,6 +125,7 @@ std::vector<std::vector<uint32_t>> resolve(MetalBackend &backend, KvBlockCache &
                     locations = test::sharedBuffer(backend, entries * sizeof(uint32_t)),
                     layout = test::sharedBuffer(backend, lanes.size() * sizeof(SplashLaneRows));
   std::memset(masks.contents(), 0, masks.sizeBytes());
+  std::memset(counts.contents(), 0xff, counts.sizeBytes());
   std::memset(locations.contents(), 0xfe, locations.sizeBytes());
   std::vector<ops::BlockListRows> sequences;
   for (uint32_t lane = 0; lane < lanes.size(); ++lane) {
@@ -605,7 +606,7 @@ void attendsThroughLocations(MetalBackend &backend, kv::Format format, uint32_t 
   const auto chunks = fixture.sequences();
   const ops::AttentionPlan verify =
       ops::PagedAttention::plan(std::span(chunks).first(lanes), kQueryHeads, plan.layout(), ops::kApple10Attention,
-                                ops::Int8Activations::On, fixture.workspace());
+                                ops::Int8Activations::On, fixture.workspace(), ops::StepKind::Decode);
   // Each row of lane 0 selects every other block of its history besides its
   // own, as QSA's lists do (masks of each lane's rows, a bit a block); lane
   // 1's rows select blocks 1, 2 and 5 of each page, so that a page's read
@@ -677,7 +678,7 @@ void attendsThroughLocations(MetalBackend &backend, kv::Format format, uint32_t 
   require(attend(&cache, earlier, read) != resident, "attention through other copies' bytes did not differ");
   auto stats = std::make_shared<KvReadStats>();
   require(attend(&cache, sources, stats) == resident, "attention through the resolve's locations differs");
-  // A block two of a lane's tiles list is read once, the second a hit.
+  // A block two of a lane's lists hold is read once, the second a hit.
   require(stats->misses == read->misses && stats->hits == read->hits,
           "the resolve found blocks of the copies before");
   auto again = std::make_shared<KvReadStats>();

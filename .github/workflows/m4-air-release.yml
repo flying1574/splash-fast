@@ -1,9 +1,8 @@
-name: Splash-fast release
+name: M4 Air Qwen4 fork release
 
 on:
   push:
-    # Splash-fast's own version numbers, e.g. 1.0.0 or 1.0.1-rc.1
-    tags: ['[0-9]*']
+    tags: [1.8.2-m4air.*, 1.9.*-m4air.*]
 
 permissions:
   contents: write
@@ -91,7 +90,7 @@ jobs:
           "$root/python/bin/python3" -s -u "$root/install/launcher.py" --version
           "$root/python/bin/python3" -s -u "$root/install/launcher.py" --help >/dev/null
           rm -rf "$tmp"
-      - name: Publish GitHub release
+      - name: Publish GitHub prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -115,6 +114,6 @@ jobs:
             /tmp/package.log \
             /tmp/tests.log \
             --repo "${{ github.repository }}" \
-            --title "Splash-fast ${VERSION} (M4 Air Qwen4)" \
+            --title "Splash ${VERSION} (M4 Air Qwen4 fork)" \
             --notes-file "docs/release-notes/${VERSION}.md" \
             $prerelease
