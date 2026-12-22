@@ -2,7 +2,7 @@
 
 > **Unofficial fork of [incoai/splash](https://github.com/incoai/splash).**
 > This repository hosts M4 Air / Qwen4 performance experiments and fork builds on top of upstream Splash.
-> Release: **`1.9.1-m4air.1`** — upstream Splash 1.9.1 (`4250b866`) + M4 Air measurement hooks (off by default). PR #1308 was removed after A/B on Plan A showed no measurable prefill gain and variable Decode/acceptance. Promoted from `1.9.1-m4air.1-rc2` after same-thermal 128K three-round testing; `1.0.0` remains the fallback line on `m4-air-qwen4` history.
+> Release: **`1.0.1`** — independent version number for upstream Splash 1.9.1 (`4250b866`) + M4 Air measurement hooks (off by default). PR #1308 was removed after A/B on Plan A showed no measurable prefill gain and variable Decode/acceptance. Promoted from `1.9.1-m4air.1-rc2` after same-thermal 128K three-round testing; `1.0.0` remains the fallback line on `m4-air-qwen4` history. Version mapping: [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md).
 > Upstream `incoai/splash` remains the canonical project and the source of all upstream releases.
 
 [![CI](https://github.com/incoai/splash/actions/workflows/ci.yml/badge.svg)](https://github.com/incoai/splash/actions/workflows/ci.yml)
