@@ -2423,8 +2423,14 @@ struct MetalBackend::Impl {
             const PreparedDispatch &item = command.dispatches[index];
             const CommandTiming timing =
                 commit({&item, 1}, command.tables, {}, command.retainedAllocations, {}).wait();
+            std::vector<uint8_t> parameters;
+            if (!item.source->bytes.empty()) {
+                const BytesBinding &first = *item.source->bytes.begin();
+                const auto *bytes = static_cast<const uint8_t *>(first.data);
+                parameters.assign(bytes, bytes + first.sizeBytes);
+            }
             dispatchProfile.push_back(
-                {item.source->pipelineName, timing.gpuSeconds});
+                {item.source->pipelineName, timing.gpuSeconds, std::move(parameters)});
             total.gpuSeconds += timing.gpuSeconds;
             total.wallSeconds += timing.wallSeconds;
         }

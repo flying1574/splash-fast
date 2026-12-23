@@ -1,0 +1,39 @@
+name: M4 Air prefill census build
+
+# Builds decode-profile (instrumented engine + production metallib) for the
+# M4 Air prefill census, and publishes it under the pushed census-* tag. The
+# runner has no Apple GPU, so nothing runs here; the census runs on the Mac.
+on:
+  push:
+    tags: ['census-*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Metal toolchain
+        uses: ./.github/actions/metal-toolchain
+      - name: Build decode-profile and libraries
+        run: |
+          set -o pipefail
+          make -j"$(sysctl -n hw.ncpu)" build/engine-tests/decode-profile build/splash.metallib build/host-step.metallib > /tmp/build.log 2>&1
+          rc=$?
+          tail -60 /tmp/build.log
+          exit $rc
+      - name: Publish census build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive="/tmp/${GITHUB_REF_NAME}.tar.gz"
+          tar -czf "$archive" build/engine-tests/decode-profile build/splash.metallib build/host-step.metallib
+          shasum -a 256 "$archive" | awk '{print $1}' > "$archive.sha256"
+          gh release create "${GITHUB_REF_NAME}" "$archive" "$archive.sha256" /tmp/build.log \
+            --repo "${{ github.repository }}" --prerelease \
+            --title "${GITHUB_REF_NAME} (prefill census build, not a release)" \
+            --notes "decode-profile with --prefill-shapes / --prefill-only, built from ${GITHUB_SHA} (Splash-fast 1.0.1 + census instrumentation). Test tooling only."

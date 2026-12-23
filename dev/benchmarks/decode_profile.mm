@@ -155,6 +155,83 @@ void print(const std::string &title, const Table &table, double divisor,
   }
 }
 
+// The K x N of a prefill linear dispatch, read from its parameter bytes by
+// its kernel family (metal/abi/Gguf.h, metal/abi/DenseLinear.h), or nothing
+// for a dispatch that is not a linear one: the GGUF prefill tile's
+// (GgufPrefillParams, N the sum of its segments' columns), the fused tile's
+// (GgufPrefillFusedParams), the hyper-connection mix's (GgufPrefillMixParams),
+// the int8 tile's segments (GgufPrefillSegmentsParams at its head), the float
+// projections' (GgufFloatParams, N the sum of its projections') and the dense
+// quantized tile's (DenseQuantizedParams).
+std::optional<std::pair<uint32_t, uint32_t>> linearShape(const metal::DispatchTiming &timing) {
+  const std::string &name = timing.pipelineName;
+  const std::vector<uint8_t> &bytes = timing.parameters;
+  const auto word = [&](size_t index) {
+    uint32_t value = 0;
+    std::memcpy(&value, bytes.data() + index * sizeof value, sizeof value);
+    return value;
+  };
+  const auto has = [&](size_t words) { return bytes.size() >= words * sizeof(uint32_t); };
+  if (name.starts_with("gguf_prefill_u")) {
+    if (!has(3)) return std::nullopt;
+    return std::pair{word(1), word(2)};  // GgufColumnParams: input_size, out_stride
+  }
+  if (name.starts_with("gguf_prefill_fused")) {
+    if (!has(6)) return std::nullopt;
+    return std::pair{word(0), word(3) + word(4) + word(5)};
+  }
+  if (name.find("_dense") != std::string::npos && name.starts_with("gguf_prefill_")) {
+    if (!has(4)) return std::nullopt;
+    return std::pair{word(0), word(3)};  // DenseQuantizedParams
+  }
+  if (name.starts_with("gguf_prefill_int8_quantize")) return std::nullopt;
+  if (name.starts_with("gguf_prefill_")) {
+    if (!has(6)) return std::nullopt;
+    return std::pair{word(0), word(3) + word(4) + word(5)};  // GgufPrefillSegmentsParams
+  }
+  if (name.starts_with("gguf_float_")) {
+    if (!has(2 + GGUF_FLOAT_PROJECTIONS)) return std::nullopt;
+    uint32_t columns = 0;
+    for (uint32_t index = 0; index < GGUF_FLOAT_PROJECTIONS; ++index) columns += word(2 + index);
+    return std::pair{word(1), columns};
+  }
+  return std::nullopt;
+}
+
+// The prefill's linear dispatches by kernel and K x N, the most time first,
+// beside the whole prefill's replayed time (--prefill-shapes on): which
+// projection a dispatch is follows from its shape, which the model's layers
+// fix (Qwen4: GDN input 2048 x 12288, QSA query/key/value and indexer
+// inputs 2048 wide, the mixers' outputs 4096 x 2048, the hyper-connection
+// mixes 8192 wide).
+void printPrefillShapes(const std::string &title, std::span<const metal::DispatchTiming> timings) {
+  struct Line {
+    uint64_t dispatches = 0;
+    double gpuSeconds = 0.0;
+  };
+  std::map<std::string, Line> lines;
+  double total = 0.0, linear = 0.0;
+  for (const metal::DispatchTiming &timing : timings) {
+    total += timing.gpuSeconds;
+    const std::optional<std::pair<uint32_t, uint32_t>> shape = linearShape(timing);
+    if (!shape) continue;
+    linear += timing.gpuSeconds;
+    Line &line = lines[timing.pipelineName + " K=" + std::to_string(shape->first) +
+                       " N=" + std::to_string(shape->second)];
+    ++line.dispatches;
+    line.gpuSeconds += timing.gpuSeconds;
+  }
+  std::vector<std::pair<std::string, Line>> rows(lines.begin(), lines.end());
+  std::sort(rows.begin(), rows.end(),
+            [](const auto &left, const auto &right) { return left.second.gpuSeconds > right.second.gpuSeconds; });
+  std::printf("\n== %s linear shapes: %.2f ms of %.2f ms replayed (%.1f%%) ==\n", title.c_str(), linear * 1e3,
+              total * 1e3, total > 0.0 ? linear / total * 100.0 : 0.0);
+  std::printf("%-72s %7s %10s %6s\n", "pipeline K N", "count", "gpu_ms", "share");
+  for (const auto &[name, line] : rows)
+    std::printf("%-72s %7llu %10.3f %5.1f%%\n", name.c_str(), static_cast<unsigned long long>(line.dispatches),
+                line.gpuSeconds * 1e3, line.gpuSeconds / total * 100.0);
+}
+
 // "e1 e2-4 e5-8 e9-16 e17+": a routing's mean experts a visit by their routes.
 std::string routesHistogram(const Routing &routing) {
   char text[128];
@@ -657,7 +734,7 @@ int main(int argc, char **argv) {
                      "[--prompt-tokens N] [--cycles K] [--kv-format int8|bf16|nvfp4|q4_gs32_zpf16] "
                      "[--state-format fp32|bf16] [--weights original|auto] [--expert-memory auto|off|SIZE] "
                      "[--ple-memory auto|off|SIZE] "
-                     "[--dispatch-list FILE] [--verify-rows auto|all] [--step-rows T] [--lane-rows R] [--activations auto|bf16] [--attribute on|off] [--attribute-prefill on|off] [--census on|off] [--census-cycles N] [--plain R] [--experts on|off] "
+                     "[--dispatch-list FILE] [--verify-rows auto|all] [--step-rows T] [--lane-rows R] [--activations auto|bf16] [--attribute on|off] [--attribute-prefill on|off] [--prefill-shapes on|off] [--prefill-only on|off] [--census on|off] [--census-cycles N] [--plain R] [--experts on|off] "
                      "[--widths N] "
                      "[--warmups on|off] [--warmup-widths N] [--serving-check on|off] "
                      "[--prompt chat|counting|FILE[,FILE...]] [--chat-tokens FILE] "
@@ -689,6 +766,9 @@ int main(int argc, char **argv) {
       // queries stay bf16); not given, the model's default (ModelDescriptor::activations).
       std::optional<ops::Int8Activations> int8Activations;
       bool attribute = true, attributePrefill = true, census = false, routedExperts = false;
+      // The prefill's linear dispatches by shape (--prefill-shapes), and a
+      // run that ends after the prefill (--prefill-only).
+      bool prefillShapes = false, prefillOnly = false;
       uint32_t censusCycles = 8;
       // Rows a lane of plain steps (--plain): no draft, each lane's anchor copied down a chain.
       std::optional<uint32_t> plainRows;
@@ -818,6 +898,18 @@ int main(int argc, char **argv) {
           if (value != "on" && value != "off")
             throw std::invalid_argument("--census takes on or off");
           census = value == "on";
+          textOptions = true;
+        } else if (option == "--prefill-shapes") {
+          const std::string_view value(argv[index + 1]);
+          if (value != "on" && value != "off")
+            throw std::invalid_argument("--prefill-shapes takes on or off");
+          prefillShapes = value == "on";
+          textOptions = true;
+        } else if (option == "--prefill-only") {
+          const std::string_view value(argv[index + 1]);
+          if (value != "on" && value != "off")
+            throw std::invalid_argument("--prefill-only takes on or off");
+          prefillOnly = value == "on";
           textOptions = true;
         } else if (option == "--warmup-widths") {
           warmupWidths = parseCount(argv[index + 1], "--warmup-widths");
@@ -1043,13 +1135,18 @@ int main(int argc, char **argv) {
         BackendInstrumentation::setDispatchProfiling(backend, true);
         prefill(executor, lanes[0], prompt, answer);
         BackendInstrumentation::setDispatchProfiling(backend, false);
+        const std::vector<metal::DispatchTiming> prefillTimings = BackendInstrumentation::takeDispatchProfile(backend);
         Table prefillTable;
-        accumulate(prefillTable,
-                   BackendInstrumentation::takeDispatchProfile(backend));
-        print("prefill " + std::to_string(prompt.size()) + " rows", prefillTable,
-              1.0, prefillFused);
+        accumulate(prefillTable, prefillTimings);
+        const std::string prefillTitle = "prefill " + std::to_string(prompt.size()) + " rows";
+        print(prefillTitle, prefillTable, 1.0, prefillFused);
+        if (prefillShapes) printPrefillShapes(prefillTitle, prefillTimings);
       } else {
         std::printf("== prefill %zu rows: %.2f ms fused ==\n", prompt.size(), prefillFused * 1e3);
+      }
+      if (prefillOnly) {
+        executor.end(lanes[0].id);
+        return 0;
       }
 
       const model::ExpertStore *experts = model.expertStore();

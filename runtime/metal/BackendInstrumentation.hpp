@@ -11,10 +11,13 @@
 
 namespace splash::metal {
 
-// GPU time of one dispatch committed as its own command while profiling.
+// GPU time of one dispatch committed as its own command while profiling, and
+// a copy of its first parameter bytes (empty when it binds none), from which a
+// profile reads the dispatch's shape (decode-profile --prefill-shapes).
 struct DispatchTiming {
   std::string pipelineName;
   double gpuSeconds = 0.0;
+  std::vector<uint8_t> parameters;
 };
 
 // A copy taken after a dispatch while snapshotting every dispatch of a
