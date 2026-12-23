@@ -35,6 +35,10 @@
 #include <string_view>
 #include <thread>
 
+namespace splash::ops {
+class AneProjection;
+} // namespace splash::ops
+
 namespace splash::engine {
 
 enum class RuntimeResourceStage {
@@ -435,6 +439,9 @@ private:
   std::unique_ptr<KvPool> kvPool_;
   std::unique_ptr<engine::Cache> cache_;
   std::unique_ptr<ops::AneFfn> aneFfn_;
+  // The GDN input projections on the Neural Engine (startAneProjection), set
+  // up once serving's memory is known, where SPLASH_ANE_GDN=1.
+  std::unique_ptr<ops::AneProjection> aneProjection_;
   // A spill-capable target's readers of its spilled KV; none for another.
   std::unique_ptr<model::KvBlockCache> blockCache_;
   std::unique_ptr<model::KvHistoryStream> historyStream_;

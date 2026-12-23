@@ -1,0 +1,49 @@
+name: M4 Air ANE P1 candidate build
+
+# Builds a Splash-fast 1.0.1 runtime archive with the GDN input projections on
+# the Neural Engine (SPLASH_ANE_GDN=1, off by default) and its ane-projection
+# test, and publishes them under the pushed ane-p1-* tag as a prerelease. The
+# runner has no Apple GPU, so the tests run on the Mac.
+on:
+  push:
+    tags: ['ane-p1-*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Metal toolchain
+        uses: ./.github/actions/metal-toolchain
+      - name: Build runtime archive and tests
+        run: |
+          set -o pipefail
+          {
+            make -j"$(sysctl -n hw.ncpu)" package RELEASE_VERSION="${GITHUB_REF_NAME}" &&
+            make -j"$(sysctl -n hw.ncpu)" build/engine-tests/ane-projection build/engine-tests/qwen4-kernels \
+              build/engine-tests/linear-plan build/engine-tests/production-and-test.metallib \
+              build/engine-tests/decode-profile
+          } > /tmp/build.log 2>&1
+          rc=$?
+          tail -80 /tmp/build.log
+          exit $rc
+      - name: Publish candidate build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive="dist/splash-${GITHUB_REF_NAME}-arm64-macos26.tar.gz"
+          test -f "$archive"
+          tests="/tmp/${GITHUB_REF_NAME}-tests.tar.gz"
+          tar -czf "$tests" build/engine-tests/ane-projection build/engine-tests/qwen4-kernels \
+            build/engine-tests/linear-plan build/engine-tests/production-and-test.metallib \
+            build/engine-tests/decode-profile build/splash.metallib build/host-step.metallib
+          shasum -a 256 "$tests" | awk '{print $1}' > "$tests.sha256"
+          gh release create "${GITHUB_REF_NAME}" "$archive" "$archive.sha256" "$tests" "$tests.sha256" /tmp/build.log \
+            --repo "${{ github.repository }}" --prerelease \
+            --title "${GITHUB_REF_NAME} (ANE P1 candidate, not a release)" \
+            --notes "Splash-fast 1.0.1 + GDN input projections on the Neural Engine (SPLASH_ANE_GDN=1; off by default), built from ${GITHUB_SHA}. Test candidate only."

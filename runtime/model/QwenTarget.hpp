@@ -27,6 +27,7 @@
 
 namespace splash::ops {
 class AneFfn;
+class AneProjection;
 } // namespace splash::ops
 
 namespace splash::kv {
@@ -570,6 +571,10 @@ public:
                                                                    const kv::PageStorage &kv, SpilledKvReads &spilled,
                                                                    QwenPrefillLayers layers,
                                                                    ops::AneFfn *aneFfn = nullptr) = 0;
+  // The Neural Engine's GDN input projections the prompt chunks of the next
+  // addPrefill run theirs through (ops::AneProjection), set by the runtime
+  // for a command they take and cleared after it; none runs them on the GPU.
+  void setAneProjection(ops::AneProjection *projection) noexcept { aneProjection_ = projection; }
   // Adds what only a state captured inside a prefill sequence's rows runs:
   // for a sequence of the first chunk from auxiliary state `auxiliaryIn`,
   // capturing after its first row into `captured`. That is Flash-Next's PLE
@@ -947,6 +952,7 @@ protected:
   QwenTargetGeometry geometry_;
   metal::MetalBackend &backend_;
   const ops::ExecutionPlans &operators_;
+  ops::AneProjection *aneProjection_ = nullptr;
 
 private:
   void requirePrefill(std::span<const QwenTargetPrefillChunk> chunks, const kv::PageStorage &kv,

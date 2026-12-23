@@ -23,6 +23,7 @@
 
 namespace splash::ops {
 class AneFfn;
+class AneProjection;
 } // namespace splash::ops
 
 namespace splash::model {
@@ -135,6 +136,9 @@ struct RuntimeContext final {
   const ops::ExecutionPlans &operators;
   // The prefill FFN's Neural Engine split (engine::startAneFfn), if any.
   ops::AneFfn *aneFfn = nullptr;
+  // The GDN input projections on the Neural Engine (SPLASH_ANE_GDN=1,
+  // RuntimeResources), if any.
+  ops::AneProjection *aneProjection = nullptr;
   // The readers of a spill-capable target's spilled K/V, both or neither:
   // the hot block cache its verifies resolve through, and the stream of its
   // prefills' history (StreamedParts::kv).
@@ -213,6 +217,10 @@ loadModel(metal::MetalBackend &backend,
 // which the prefill FFN's Neural Engine split (ops::AneFfn) may take; none
 // for another target.
 [[nodiscard]] std::vector<ops::SwiGluProjections> aneFfnLayers(const LoadedModel &model);
+// A Qwen4 target's GDN layers' input projections, in order, which the Neural
+// Engine may run (ops::AneProjection); none for another target or a looped
+// one.
+[[nodiscard]] std::vector<const ops::Projection *> aneGdnProjections(const LoadedModel &model);
 // Runs `use` on a prefill arena allocated for the call: on the dense FFN's
 // buffers of a full chunk and the hidden rows layers alternate between.
 void withPrefillArena(

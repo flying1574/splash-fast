@@ -23,6 +23,7 @@
 
 #include "metal/CommandGraph.hpp"
 #include "ops/AneFfn.hpp"
+#include "ops/AneProjection.hpp"
 #include "ops/BlockIndexer.hpp"
 #include "ops/Linear.hpp"
 #include "ops/PagedAttention.hpp"
@@ -649,6 +650,10 @@ struct Runtime::Impl {
   // cycles teach under --verify-rows auto, greedy and sampled lanes apart.
   LookupAcceptance lookupAcceptance;
   ops::AneFfn *aneFfn;
+  // The GDN input projections on the Neural Engine (ops::AneProjection),
+  // which the engine sets up where SPLASH_ANE_GDN=1 (RuntimeResources); none
+  // otherwise. Splash-fast's M4 Air ANE port, stage P1.
+  ops::AneProjection *aneProjection;
   // The readers of spilled K/V, when the target's K/V spills.
   KvBlockCache *blockCache;
   KvHistoryStream *historyStream;
@@ -849,7 +854,8 @@ struct Runtime::Impl {
                    targetModel->vocabularyProjection().lora ? draftHead : targetModel->vocabularyProjection(),
                    geometry.target.draftVocabulary, geometry.target.draftLogitFinish(), geometry.target.stopTokens,
                    geometry.target.narrowDraftVocabulary),
-        aneFfn(value.aneFfn), blockCache(value.blockCache), historyStream(value.historyStream),
+        aneFfn(value.aneFfn), aneProjection(value.aneProjection), blockCache(value.blockCache),
+        historyStream(value.historyStream),
         limits(splash::model::commandLimits(geometry, aneFfn ? aneFfn->minimumRows() : 0)) {
     if (states.layout() != model.stateLayout(states.layout().target.format, states.layout().target.cachedCodes) ||
         kvPages.layout() != model.targetKvLayout(kvPages.layout().format) || !blockCache != !historyStream) {
@@ -2468,11 +2474,32 @@ struct Runtime::Impl {
   // cell, at most one lane's rows run past a chunk
   // (CommandLimits::lanesPastChunk). Each part that ends at a state it
   // captures writes the codes of its recurrent state too.
+  // The GDN input projections' split for a prefill command of `chunks` over
+  // `layers`, set on the target for its encoding (QwenTarget::
+  // setAneProjection): where no Dense FFN split runs the command, the command
+  // runs whole (a failed run's rerun starts from the embeddings, which a later
+  // pass's could not: its layers update the streams in place), and the split
+  // takes its chunks' rows (ops::AneProjection::takes), begun; none otherwise.
+  [[nodiscard]] ops::AneProjection *projectionFor(std::span<const PrefillChunk> chunks, QwenPrefillLayers layers) {
+    if (!aneProjection || aneFfn || layers.first || layers.end != geometry.target.layers) return nullptr;
+    std::vector<uint32_t> rows;
+    for (const PrefillChunk &chunk : chunks) rows.push_back(chunk.rows);
+    if (!aneProjection->takes(rows) || !aneProjection->begin()) return nullptr;
+    return aneProjection;
+  }
+
+  // `gpuOnly` keeps the GDN input projections on the GPU (a rerun after the
+  // Neural Engine's work failed); `projected` says whether the command runs
+  // them on the Neural Engine (projectionFor), whose split then commits it.
   std::vector<PrefillOutput> encodePrefillGraph(CommandGraph &graph, CommandGraph &encodes,
                                                 std::span<const ModelBatchItem> items, std::span<Request *> entries,
-                                                SpilledKvReads &reads, QwenPrefillLayers layers) {
+                                                SpilledKvReads &reads, QwenPrefillLayers layers, bool gpuOnly,
+                                                bool &projected) {
     const bool begins = !layers.first, ends = layers.end == geometry.target.layers;
     const std::vector<PrefillChunk> chunks = preparePrefill(items, entries, begins);
+    // A GPU-only encoding (a rerun after the ANE's work failed) leaves it off.
+    ops::AneProjection *const projection = gpuOnly ? nullptr : projectionFor(chunks, layers);
+    projected = projection != nullptr;
     const uint32_t lanes = static_cast<uint32_t>(items.size());
     // Each lane's parts, (chunk, sequence) in order.
     std::vector<std::vector<std::pair<uint32_t, uint32_t>>> parts(lanes);
@@ -2581,8 +2608,15 @@ struct Runtime::Impl {
       }
       model.sequences = sequences[c];
     }
-    const std::vector<MetalBuffer> finalHidden =
-        targetModel->addPrefill(graph, modelChunks, kvPages, reads, layers, aneFfn);
+    targetModel->setAneProjection(projection);
+    std::vector<MetalBuffer> finalHidden;
+    try {
+      finalHidden = targetModel->addPrefill(graph, modelChunks, kvPages, reads, layers, aneFfn);
+    } catch (...) {
+      targetModel->setAneProjection(nullptr);
+      throw;
+    }
+    targetModel->setAneProjection(nullptr);
     for (uint32_t c = 0; ends && c < chunks.size(); ++c) addDraftContext(graph, chunks, c);
 
     std::vector<PrefillOutput> outputs(lanes);
@@ -4160,15 +4194,18 @@ Runtime::prefillAsync(const BatchPlan &plan,
     impl_->request(items[lane].requestId).unreadableBlocks.clear();
   CommandGraph graph = impl_->newGraph(Impl::GraphSite::Prefill);
   if (impl_->aneFfn) {
-    for (uint32_t lane = 0; lane < items.size(); ++lane)
-      draws[lane] = impl_->request(items[lane].requestId).rngCounter;
     uint32_t rows = 0;
     for (const ModelBatchItem &item : items) rows += item.tokenCount;
     impl_->aneFfn->begin(impl_->aneFfn->steps(rows));
   }
+  // A rerun after the Neural Engine's work failed restores the draws.
+  if (impl_->aneFfn || impl_->aneProjection)
+    for (uint32_t lane = 0; lane < items.size(); ++lane)
+      draws[lane] = impl_->request(items[lane].requestId).rngCounter;
   const std::shared_ptr<SpilledKvReads> reads = impl_->prefillReads(items, layers);
   CommandGraph encodes;
-  auto outputs = impl_->encodePrefillGraph(graph, encodes, items, entries, *reads, layers);
+  bool projected = false;
+  auto outputs = impl_->encodePrefillGraph(graph, encodes, items, entries, *reads, layers, false, projected);
   impl_->recordGraph(Impl::GraphSite::Prefill, graph);
   // A state captured inside the command starts from the lane's context
   // window as the command finds it, whose older rows the command's own rows
@@ -4182,7 +4219,7 @@ Runtime::prefillAsync(const BatchPlan &plan,
   // has waited for every run of the command.
   std::vector<ModelBatchItem> copiedItems(items.begin(), items.end());
   Impl *impl = impl_.get();
-  auto finish = [impl, entries, outputs, draws, reads, layers, ends,
+  auto finish = [impl, entries, outputs, draws, reads, layers, ends, projected,
                  items = std::move(copiedItems)](CommandTiming &timing) mutable {
     // A chunk whose Neural Engine work failed holds no usable outputs, and
     // the split has stopped: the GPU runs the chunk again alone, which
@@ -4203,14 +4240,17 @@ Runtime::prefillAsync(const BatchPlan &plan,
     // the first run could not read. The first ticket was released before
     // this completion runs (DeferredMetalTicket::wait), so the backend takes
     // the rerun's command, whose time counts in the chunk's.
-    if (impl->aneFfn && !impl->aneFfn->finish(timing)) {
+    // The GDN input projections' split stops the same way, and its chunk
+    // reruns the same way, with its projections on the GPU.
+    if ((impl->aneFfn && !impl->aneFfn->finish(timing)) || (projected && !impl->aneProjection->finish())) {
       for (uint32_t lane = 0; lane < items.size(); ++lane)
         entries[lane]->rngCounter = draws[lane];
       reads->end();
       CommandGraph again, encodes;
       // A GPU-only rerun can partition the rows differently. Its final
       // row and capture spans replace the split's along with the values.
-      outputs = impl->encodePrefillGraph(again, encodes, items, entries, *reads, layers);
+      bool rerunProjected = false;
+      outputs = impl->encodePrefillGraph(again, encodes, items, entries, *reads, layers, true, rerunProjected);
       const CommandTiming rerun = impl->backend.submitCommandAsync(again.command()).wait();
       timing.gpuSeconds += rerun.gpuSeconds;
       timing.wallSeconds += rerun.wallSeconds;
@@ -4389,10 +4429,11 @@ Runtime::prefillAsync(const BatchPlan &plan,
     impl->counters.totalPrefillGpuSeconds += timing.gpuSeconds;
     return results;
   };
-  const auto submit = [impl, graph = std::make_shared<CommandGraph>(std::move(graph)),
-                       completion](const CommandTiming &) {
-    return impl->aneFfn ? impl->aneFfn->commit(*graph, completion)
-                        : impl->backend.submitCommandAsync(graph->command(), completion);
+  const auto submit = [impl, graph = std::make_shared<CommandGraph>(std::move(graph)), completion,
+                       projected](const CommandTiming &) {
+    if (impl->aneFfn) return impl->aneFfn->commit(*graph, completion);
+    if (projected) return impl->aneProjection->commit(*graph, completion);
+    return impl->backend.submitCommandAsync(graph->command(), completion);
   };
   std::array<PrefillLane, kLaneCount> lanes{};
   for (uint32_t lane = 0; lane < items.size(); ++lane)
@@ -5446,6 +5487,17 @@ ModelTelemetry Runtime::telemetry() const noexcept {
       result.imageRowsBytes += rows->pixels.allocatedBytes() + rows->embeddings.allocatedBytes();
   }
   return result;
+}
+
+std::vector<const ops::Projection *> aneGdnProjections(const LoadedModel &model) {
+  std::vector<const ops::Projection *> projections;
+  const auto *weights = std::get_if<Qwen4ExpWeights>(&model.target);
+  // A looped layout applies a weight layer more than once, so its prefill's
+  // GDN layers are not its weight layers' (QwenTarget::addPrefillMixer).
+  if (!weights || weights->loop) return projections;
+  for (const Qwen4ExpLayerWeights &layer : weights->layers)
+    if (const auto *gdn = std::get_if<QwenGdnWeights>(&layer.mixer)) projections.push_back(&gdn->inputProjection);
+  return projections;
 }
 
 std::vector<ops::SwiGluProjections> aneFfnLayers(const LoadedModel &model) {
