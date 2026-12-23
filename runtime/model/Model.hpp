@@ -1040,6 +1040,18 @@ struct ModelTelemetry final {
   // Prefill chunks the GPU ran again alone once the Neural Engine split's
   // work for them failed (Runtime::prefillAsync).
   uint64_t aneFfnReruns = 0;
+  // The GDN input projections on the Neural Engine (ops::AneProjection,
+  // SPLASH_ANE_GDN=1): whether they run, whether they stopped and why, the
+  // commands and evaluations they served and the Neural Engine's time over
+  // them; and the commands the GPU ran again alone once their work failed.
+  struct AneProjectionTelemetry final {
+    bool enabled = false, stopped = false;
+    std::string reason;
+    uint64_t commands = 0, evaluations = 0;
+    double milliseconds = 0.0;
+  };
+  AneProjectionTelemetry aneProjection;
+  uint64_t aneProjectionReruns = 0;
   // Whether decode cycles' rows follow the step costs and the verify
   // budget's acceptance (--verify-rows auto): the rows of the steps they
   // choose, rather than every row of a draft's block a lane.

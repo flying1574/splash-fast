@@ -857,6 +857,9 @@ struct Runtime::Impl {
         aneFfn(value.aneFfn), aneProjection(value.aneProjection), blockCache(value.blockCache),
         historyStream(value.historyStream),
         limits(splash::model::commandLimits(geometry, aneFfn ? aneFfn->minimumRows() : 0)) {
+    // The GDN input projections' split takes whole commands (projectionFor): a
+    // command of one pass, which a failed run reruns from its embeddings.
+    if (aneProjection) limits.maximumPasses = 1;
     if (states.layout() != model.stateLayout(states.layout().target.format, states.layout().target.cachedCodes) ||
         kvPages.layout() != model.targetKvLayout(kvPages.layout().format) || !blockCache != !historyStream) {
       throw std::invalid_argument(
@@ -4254,7 +4257,7 @@ Runtime::prefillAsync(const BatchPlan &plan,
       const CommandTiming rerun = impl->backend.submitCommandAsync(again.command()).wait();
       timing.gpuSeconds += rerun.gpuSeconds;
       timing.wallSeconds += rerun.wallSeconds;
-      ++impl->counters.aneFfnReruns;
+      ++(projected ? impl->counters.aneProjectionReruns : impl->counters.aneFfnReruns);
     }
     reads->end();
     std::vector<std::vector<uint64_t>> unreadable = Impl::unreadableBlocks(*reads, items.size());
@@ -5462,6 +5465,7 @@ ModelMemoryActual Runtime::actualRuntimeMemory() const {
 void Runtime::setAneFfn(ops::AneFfn *split) {
   impl_->aneFfn = split;
   impl_->limits = splash::model::commandLimits(impl_->geometry, split ? split->minimumRows() : 0);
+  if (impl_->aneProjection) impl_->limits.maximumPasses = 1;
 }
 
 void Runtime::withPrefillFfn(const PrefillFfnUse &use) {
@@ -5479,6 +5483,14 @@ ModelTelemetry Runtime::telemetry() const noexcept {
   result.visionArenaBytes = impl_->vision ? impl_->vision->arenaBytes() : 0;
   result.embeddingCacheBytes = impl_->embeddingCacheBytes;
   result.verifyBudget = impl_->verifyBudget.has_value();
+  if (const ops::AneProjection *projection = impl_->aneProjection) {
+    result.aneProjection.enabled = true;
+    result.aneProjection.stopped = projection->retired();
+    result.aneProjection.reason = projection->reason();
+    result.aneProjection.commands = projection->served().commands;
+    result.aneProjection.evaluations = projection->served().evaluations;
+    result.aneProjection.milliseconds = projection->served().milliseconds;
+  }
   for (uint32_t lanes = 1; impl_->stepCosts && lanes <= impl_->geometry.target.lanes; ++lanes)
     result.stepResidualMilliseconds[lanes - 1] = impl_->stepCosts->residual(lanes);
   result.stateHeldImageBytes = impl_->heldRowsBytes(false);

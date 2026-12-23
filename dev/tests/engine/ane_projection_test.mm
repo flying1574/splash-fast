@@ -9,8 +9,11 @@
 // - two chunks of one command over three layers, interleaved by layer as a
 //   prefill command adds them, compute what each computes in a command alone,
 //   bit for bit, and what the GPU computes;
-// - an infinity in a layer's weights stops the split: finish() reports the
-//   command's results unusable, and the split takes no command again;
+// - a row of activations past fp16's range (6e4 a value: bf16 holds it, the
+//   ANE's fp16 overflows) stops the split: finish() reports the command's
+//   results unusable, and the split takes no command again. (The ANE
+//   saturates an infinite fp16 weight scale to a finite one, so an infinity
+//   in the weights alone does not show.)
 // - unsupported() refuses one layer, projections of other shapes, a LoRA
 //   update and a format other than Q8_0.
 // The split runs on the Neural Engine, which every Apple Silicon Mac has.
@@ -73,6 +76,18 @@ template <class T> MetalBuffer upload(MetalBackend &backend, const std::vector<T
   std::memcpy(buffer.contents(), values.data(), values.size() * sizeof(T));
   return buffer;
 }
+// Rows of a chunk as the prefill arena holds them: kMaximumRows rows, whose
+// leading ones hold `x` and the rest 0. The GPU's tiles read whole tiles of
+// rows past a chunk's last.
+MetalBuffer chunkRows(MetalBackend &backend, const std::vector<uint16_t> &x) {
+  MetalBuffer buffer = test::sharedBuffer(backend, uint64_t{AneProjection::kMaximumRows} * kHidden * sizeof(uint16_t));
+  std::memset(buffer.contents(), 0, buffer.sizeBytes());
+  std::memcpy(buffer.contents(), x.data(), x.size() * sizeof(uint16_t));
+  return buffer;
+}
+MetalBuffer chunkOutput(MetalBackend &backend) {
+  return test::sharedBuffer(backend, uint64_t{AneProjection::kMaximumRows} * kOutputs * sizeof(uint16_t));
+}
 
 // A layer's projection, and its Q8_0 values in rows of kHidden, kOutputs
 // rows, the padding rows 0.
@@ -81,19 +96,14 @@ struct Layer final {
   std::vector<float> values;
 };
 
-Layer layer(MetalBackend &backend, bool infinite = false) {
+Layer layer(MetalBackend &backend) {
   using namespace gguf_reference;
   Layer result;
   result.values.assign(uint64_t{kOutputs} * kHidden, 0.0f);
   BlockWeights weights;
   uint32_t column = 0;
   for (const uint32_t rows : kSegments) {
-    std::vector<uint8_t> native = makeNative(Q80, rows, kHidden, rng);
-    // A scale of +inf in the first group of the segment's first row.
-    if (infinite && !column) {
-      const uint16_t inf = 0x7c00;
-      std::memcpy(native.data(), &inf, sizeof inf);
-    }
+    const std::vector<uint8_t> native = makeNative(Q80, rows, kHidden, rng);
     const Packed packed = repack(Q80, native, rows, kHidden, nullptr);
     QuantizedSegment segment = QuantizedSegment::planes(GGUF_FMT_Q80, rows, kHidden, upload(backend, packed.w0),
                                                         MetalBuffer{}, upload(backend, packed.meta));
@@ -138,7 +148,7 @@ std::vector<float> gpu(MetalBackend &backend, const Linear &linear, const Projec
   const auto bytes = [&](uint64_t count) { return count ? test::sharedBuffer(backend, count) : MetalBuffer{}; };
   const LinearScratch scratch{.input = bytes(size.input), .sums = bytes(size.sums), .partials = bytes(size.partials),
                               .counters = bytes(size.counters)};
-  const MetalBuffer output = test::sharedBuffer(backend, uint64_t{rows} * kOutputs * 2);
+  const MetalBuffer output = chunkOutput(backend);
   CommandGraph graph;
   linear.addProjection(graph, input, projection, output, rows, scratch);
   static_cast<void>(backend.submitCommandAsync(graph.command()).wait());
@@ -164,9 +174,9 @@ std::vector<float> cpu(const Layer &layer, const std::vector<uint16_t> &x, uint3
 void chunks(MetalBackend &backend, AneProjection &split, const std::vector<Layer> &layers, const Linear &linear) {
   for (const uint32_t rows : {AneProjection::kMinimumRows, 677u, AneProjection::kMaximumRows}) {
     const std::vector<uint16_t> x = normalRows(rows);
-    const MetalBuffer input = upload(backend, x);
+    const MetalBuffer input = chunkRows(backend, x);
     for (uint32_t index = 0; index < kLayers; ++index) {
-      const MetalBuffer output = test::sharedBuffer(backend, uint64_t{rows} * kOutputs * 2);
+      const MetalBuffer output = chunkOutput(backend);
       std::memset(output.contents(), 0x5A, output.sizeBytes());
       if (!split.begin()) throw std::runtime_error("ANE projection stopped: " + split.reason());
       CommandGraph graph;
@@ -206,7 +216,7 @@ void command(MetalBackend &backend, AneProjection &split) {
   constexpr std::array<uint32_t, 2> kRows{2048, 1024};
   std::array<MetalBuffer, 2> inputs, together, alone;
   for (size_t c = 0; c < 2; ++c) {
-    inputs[c] = upload(backend, normalRows(kRows[c]));
+    inputs[c] = chunkRows(backend, normalRows(kRows[c]));
     together[c] = test::sharedBuffer(backend, uint64_t{kRows[c]} * kOutputs * 2 * kLayers);
     alone[c] = test::sharedBuffer(backend, uint64_t{kRows[c]} * kOutputs * 2 * kLayers);
   }
@@ -233,24 +243,23 @@ void command(MetalBackend &backend, AneProjection &split) {
           "each computes alone");
 }
 
-void infinite(MetalBackend &backend) {
-  std::vector<Layer> layers;
-  layers.push_back(layer(backend, true));
-  layers.push_back(layer(backend));
+void overflow(MetalBackend &backend, const std::vector<Layer> &layers) {
   std::vector<const Projection *> projections;
   for (const Layer &l : layers) projections.push_back(&l.projection);
   AneProjection split(backend, projections, [] { return false; });
-  const MetalBuffer input = upload(backend, normalRows(AneProjection::kMinimumRows));
-  const MetalBuffer output = test::sharedBuffer(backend, uint64_t{AneProjection::kMinimumRows} * kOutputs * 2);
+  std::vector<uint16_t> x = normalRows(AneProjection::kMinimumRows);
+  for (uint32_t k = 0; k < kHidden; ++k) x[k] = floatToBf16(6.0e4f);
+  const MetalBuffer input = chunkRows(backend, x);
+  const MetalBuffer output = chunkOutput(backend);
   if (!split.begin()) throw std::runtime_error("ANE projection stopped before its first command");
   CommandGraph graph;
   split.add(graph, 0, input, output, AneProjection::kMinimumRows);
   static_cast<void>(split.commit(graph, {}).wait());
-  if (split.finish()) fail("a command of an infinite weight scale finished usable");
-  if (!split.retired()) fail("an infinite output left the split running");
+  if (split.finish()) fail("a command whose fp16 output overflowed finished usable");
+  if (!split.retired()) fail("an output that is not finite left the split running");
   const std::array<uint32_t, 1> rows{AneProjection::kMinimumRows};
   if (split.takes(rows)) fail("a stopped split takes a command");
-  section("faults: an infinite output stops the split and its command's results are unusable");
+  section("faults: a row past fp16's range stops the split and its command's results are unusable");
 }
 
 void refusals(MetalBackend &backend, const std::vector<Layer> &layers) {
@@ -294,7 +303,7 @@ int main(int argc, char **argv) {
     chunks(backend, split, layers, linear);
     command(backend, split);
     refusals(backend, layers);
-    infinite(backend);
+    overflow(backend, layers);
   } catch (const std::exception &error) {
     std::cout << "FAIL " << error.what() << '\n';
     return 1;
