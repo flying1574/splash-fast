@@ -8,7 +8,7 @@
 
 <p>
   Built for the 32 GB fanless MacBook Air M4, focused on the Metal path for Qwen4-35B-A3B.<br />
-  Measured configuration: QAT 5.2-bit model + RadixArk DFlash2 draft + NVFP4 KV + 24 GiB budget + 128K context.
+  Current default configuration: Unsloth UD-Q4_K_M (GGUF) + RadixArk DFlash2 draft + NVFP4 KV + 24 GiB budget + 128K context.
 </p>
 
 <p>
@@ -33,8 +33,8 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/8K%20Decode-49.6%20tok%2Fs-06b6d4?style=flat-square" alt="8K Decode" />
-  <img src="https://img.shields.io/badge/8K%20Hot-51.3%20tok%2Fs-6366f1?style=flat-square" alt="8K Hot" />
+  <img src="https://img.shields.io/badge/8K%20Decode-55.8%20tok%2Fs-06b6d4?style=flat-square" alt="8K Decode" />
+  <img src="https://img.shields.io/badge/8K%20Hot-54.2%20tok%2Fs-6366f1?style=flat-square" alt="8K Hot" />
   <img src="https://img.shields.io/badge/Context-128K-3b82f6?style=flat-square" alt="Context" />
   <img src="https://img.shields.io/badge/Budget-24%20GiB-0f172a?style=flat-square" alt="Budget" />
   <img src="https://img.shields.io/badge/API-OpenAI%20Compatible-111827?style=flat-square" alt="OpenAI Compatible" />
@@ -50,11 +50,11 @@
 
 ## ✨ Why Splash-fast?
 
-**Everything is measured on this M4 Air.** Same model, same quantization, same KV: only engine changes that we can verify are kept.
+**Everything is measured on this M4 Air.** The engine keeps only changes confirmed by ABBA with the same model, KV and budget; the model may change, and a model change is measured again.
 
 | Dimension | What it means |
 | :--- | :--- |
-| 🎯 **One clear target** | 32 GB fanless MacBook Air M4 (10-core GPU), 24 GiB engine budget, QAT 5.2-bit, RadixArk DFlash2, NVFP4 KV, 128K context |
+| 🎯 **One clear target** | One machine: 32 GB fanless MacBook Air M4 (10-core GPU), 24 GiB engine budget, RadixArk DFlash2, NVFP4 KV, 128K context; the current default model is Unsloth UD-Q4_K_M, previously QAT 5.2-bit MLX |
 | 📏 **Same-machine A/B** | Every change set is tested in ABBA order (cold/hot), with kernel-level equivalence for long-context QSA and recorded acceptance, memory pressure and thermal state |
 | 🧯 **Upgrade note** | `1.0.1` (mapped to upstream Splash 1.9.1) uses persistent cache format v3 (RoPE fix): the old 23–25 GB v2 cache is not reused and the first long session needs a rebuild. Model weights, draft weights and KV format are unchanged |
 | 🔍 **Open results** | Raw TSVs, methods, negative experiments and the upstream 1.9.0 comparison are public in the [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) |
@@ -65,9 +65,25 @@
 <a id="performance"></a>
 ## 📊 Benchmarks
 
-Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. Configuration: Qwen4-35B-A3B QAT 5.2-bit MLX, RadixArk DFlash2, NVFP4 KV, 128K context, 24 GiB budget, 512 output tokens, `temperature=0`.
+Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. All data: RadixArk DFlash2, NVFP4 KV, 24 GiB budget, 512 output tokens, `temperature=0`. **Two models**: section 0 is the current default Unsloth UD-Q4_K_M; sections 1–3 and figures 1–4 are historical data measured with QAT 5.2-bit MLX before the model change. The two sets of numbers are not directly comparable.
 
-### 0. Current release: `1.0.1` (mapped to upstream Splash 1.9.1, 2026-12-22)
+### 0. Current default: Splash-fast 1.0.1 + Unsloth UD-Q4_K_M (2026-12-23)
+
+Model: the two `UD-Q4_K_M` shards of [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) (~35 GB). 8K/32K/64K use the default 128K context; the 128K input (131,651 tokens, over the 131,071-token input limit of a 128K context) uses 256K context. Three cold/hot rounds per size; TTFT, decode and acceptance are medians, prefill is the three-round mean:
+
+| Input | Cold TTFT | Cold prefill | Cold decode | Cold acceptance | Hot TTFT | Hot decode |
+|---:|---:|---:|---:|---:|---:|---:|
+| 8K | 21.23 s | 390 tok/s | 55.8 tok/s | 0.556 | 0.10 s | 54.2 tok/s |
+| 32K | 107.11 s | 320 tok/s | 41.6 tok/s | 0.437 | 0.28 s | 41.9 tok/s |
+| 64K | 194.47 s | 341 tok/s | 49.6 tok/s | 0.568 | 0.20 s | 47.4 tok/s |
+| 128K | 394.89 s | 337 tok/s | 45.3 tok/s | 0.570 | 0.30 s | 35.1 tok/s |
+
+- Rounds vary widely: cold decode is 47.8–58.4 tok/s at 8K and 31.4–47.1 at 32K, mostly following DFlash2 acceptance, so a single median does not represent engine speed.
+- Memory: at 128K context, resident routed experts 9,292 / 10,240 (90.7%), PLE 10,986 MiB on SSD, ~877 MiB headroom; ~168 MiB after the 256K-context run; `system_pressure` normal throughout, swap ~418–426 MiB.
+- Tuning flags (same-session ABBA, no measurable gain, left at defaults): `--expert-file-cache on` (expert hit rate is already 99.7% with it off) and PR #1417's Hyper-Connection register tile (GPU time per cycle 70.47 → 70.92 ms). With streamed experts, the default `--verify-rows auto` does not repeat outputs run to run; compare two versions' outputs with `--verify-rows all`.
+- Speed and 4/4 functional smoke checks only; no full Coding / Agent quality regression. Raw TSVs: [benchmark repository results/](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/tree/main/results).
+
+### 1. Release `1.0.1` (mapped to upstream Splash 1.9.1, 2026-12-22; measured with QAT 5.2-bit)
 
 - Built on official Splash 1.9.1 (`4250b866`) with only the default-off M4 measurement hooks; PR #1308 is not included (rc1 showed no prefill gain and variable decode/acceptance).
 - Versus `1.0.0`: Plan A cold TTFT medians at 8K/32K/64K/128K improved about **−12.9% / −10.2% / −8.9% / −7.2%** (1.9.1 candidate vs 1.0.0 ABBA; attributed mainly to upstream 1.9.1 prefill/prefix changes).
@@ -75,7 +91,7 @@ Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. Configurat
 - Cost: persistent cache format v3 requires one rebuild of the old v2 cache; resident routed experts **9,300 vs 9,368 / 10,240**; outputs are not bit-identical to 1.8.2.
 - Figures 1–2 below show the `1.0.0` baseline/optimization ladder; `1.0.1` numbers are above and in the [release notes](docs/release-notes/1.0.1.md). Pre-release tags `1.9.1-m4air.1-rc1/rc2` were build snapshots; the public release number is `1.0.1`.
 
-### 1. M4 Air baseline and optimization ladder
+### 2. M4 Air baseline and optimization ladder (historical, QAT 5.2-bit)
 
 <p align="center">
   <img src="assets/benchmarks/01_m4air_baseline.png" alt="M4 Air baseline: stock Splash 1.8.2 cold TTFT and decode" width="100%" />
@@ -88,7 +104,7 @@ Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. Configurat
 - A cold 128K prefill takes about 7 minutes and 256K about 16 minutes; keep 128K for daily work and treat 256K / 272K as manual experiments.
 - This fanless machine drifts 20–40% between sessions; only compare versions inside one ABBA run. Thermal state, memory pressure, acceptance and raw TSVs are in the [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md).
 
-### 2. Three-way comparison with the latest upstream
+### 3. Three-way comparison with upstream 1.9.0 (historical, QAT 5.2-bit)
 
 <p align="center">
   <img src="assets/benchmarks/03_threeway_vs_upstream.png" alt="Splash-fast 1.0.0 vs upstream Splash 1.9.0 three-way comparison" width="100%" />
@@ -120,7 +136,7 @@ Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. Configurat
   <img src="assets/benchmarks/04_architecture.png" alt="Splash-fast 1.0.0 architecture and version origin" width="100%" />
 </p>
 
-Same model weights and KV format: Qwen4-35B-A3B QAT 5.2-bit MLX (34.5 GiB), RadixArk DFlash2 (753 MiB), NVFP4 KV, 128K context, 24 GiB budget. Splash-fast changes only the engine path: QSA sparse attention, DFlash2 speculative decoding with target verification, M4 Metal kernels, SSD prefix cache and an OpenAI-compatible API.
+The engine reads both MLX safetensors and GGUF weights: the current default is Unsloth UD-Q4_K_M GGUF (~35 GB), previously QAT 5.2-bit MLX (34.5 GiB); the RadixArk DFlash2 draft (753 MiB), NVFP4 KV, 128K context and 24 GiB budget are unchanged. Splash-fast changes only the engine path: QSA sparse attention, DFlash2 speculative decoding with target verification, M4 Metal kernels, SSD prefix cache and an OpenAI-compatible API. The 1.0.0 origin structure shown above still applies to 1.0.1's engine layer.
 
 ---
 
@@ -144,18 +160,18 @@ The archive is a self-contained arm64 macOS 26 runtime (launcher, bundled Python
 ```bash
 python3 -m pip install -U "huggingface_hub[cli]"
 mkdir -p models
-hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX --local-dir models/qat-5.2bit
+hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q4_K_M/*" --local-dir models/unsloth-qwen4-35b-a3b-gguf
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
 ```
 
-Main model ≈ 34.5 GiB, draft ≈ 753 MiB. A ModelScope mirror is often faster from mainland China; verify hashes after downloading.
+The main model is the two GGUF shards under `UD-Q4_K_M/` (23.7 GB + 11.5 GB); the draft is ≈ 753 MiB. A ModelScope mirror is often faster from mainland China; verify hashes after downloading.
 
 ### 3. Serve
 
 ```bash
 ./python/bin/python3 -s -u install/launcher.py serve \
-  --model local/qwen4-qat-5.2 \
-  --model-dir "$PWD/models/qat-5.2bit" \
+  --model local/qwen4-unsloth-ud-q4-km \
+  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M" \
   --draft-model "$PWD/models/dflash2-radixark" \
   --language-only --offline \
   --host 127.0.0.1 --port 18800 \
@@ -165,7 +181,7 @@ Main model ≈ 34.5 GiB, draft ≈ 753 MiB. A ModelScope mirror is often faster 
   --served-model-name qwen4 --announce-served-name
 ```
 
-The OpenAI-compatible API is then at `http://127.0.0.1:18800/v1` (model `qwen4`). For LAN access use `--host 0.0.0.0` and configure authentication (see [server configuration](docs/server.md)); Splash listens on loopback without authentication by default. Add `--lora DIR` to load a PEFT adapter. `--max-context 256K` / `272K` are manual experiments; keep 128K for daily work. `--persistent-cache` keeps the SSD prefix cache across restarts; the first cold request after a cache change pays a full prefill.
+The OpenAI-compatible API is then at `http://127.0.0.1:18800/v1` (model `qwen4`). For LAN access use `--host 0.0.0.0` and configure authentication (see [server configuration](docs/server.md)); Splash listens on loopback without authentication by default. Add `--lora DIR` to load a PEFT adapter. An input of ~131K tokens needs `--max-context 256K` (a 128K context's input limit is 131,071 tokens); 256K / 272K are manual experiments, keep 128K for daily work. `--persistent-cache` keeps the SSD prefix cache across restarts; the first cold request after a cache change pays a full prefill. Other tuning flags showed no gain and need not be passed; see section 0 above.
 
 ---
 
@@ -185,6 +201,7 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 ## ⚠️ Limitations
 
 - **One machine**: every number was measured on a single fanless M4 Air 32 GB, text-only (`--language-only`). No claims for other Macs, other models or vision.
+- **Quality not fully regressed**: the current Unsloth UD-Q4_K_M has speed tests and 4/4 functional smoke checks only; this does not show it is as capable as QAT 5.2-bit.
 - **Fanless variance**: 20–40% between sessions; small deltas need ABBA within one session. Figures labeled estimated in the benchmark repository are estimates, not end-to-end measurements.
 - **Weights are separate**: model and draft weights (and their licenses) are not redistributed here.
 - **Independent project**: not affiliated with or endorsed by Inco AI, and not an upstream Splash release. Please report regressions here; upstream Splash issues belong in [incoai/splash](https://github.com/incoai/splash/issues).
@@ -196,7 +213,7 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 - Version map: [VERSIONS.md](VERSIONS.md) · [简体中文](VERSIONS.zh-CN.md)
 - M4 Air tuning notes: [local-m4-air.md](docs/local-m4-air.md), [decode profile](docs/local-m4-decode-profile.md), [decode census](docs/local-m4-decode-census.md), [MoE acceptance](docs/local-m4-acceptance-moe.md)
 - Release notes: [1.0.1](docs/release-notes/1.0.1.md), [1.0.0](docs/release-notes/1.0.0.md), and historical snapshots ([1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md))
-- Full benchmark story and deployment guide: [qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) ([splash-fast notes](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md) · [Plan A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/plan-a-qat-splash.md))
+- Full benchmark story and deployment guide: [qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) ([splash-fast notes](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md) · [Plan A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/plan-a-qat-splash.md); the file keeps its old name, its content now covers the Unsloth configuration)
 - Engine documentation: [docs/README.md](docs/README.md)
 
 ---

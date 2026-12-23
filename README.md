@@ -8,7 +8,7 @@
 
 <p>
   面向 32 GB 无风扇 MacBook Air M4，聚焦 Qwen4-35B-A3B 的 Metal 推理路径。<br />
-  实测配置：QAT 5.2-bit 模型 + RadixArk DFlash2 草稿 + NVFP4 KV + 24 GiB 预算 + 128K 上下文。
+  当前默认配置：Unsloth UD-Q4_K_M（GGUF）+ RadixArk DFlash2 草稿 + NVFP4 KV + 24 GiB 预算 + 128K 上下文。
 </p>
 
 <p>
@@ -33,8 +33,8 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/8K%20Decode-49.6%20tok%2Fs-06b6d4?style=flat-square" alt="8K Decode" />
-  <img src="https://img.shields.io/badge/8K%20Hot-51.3%20tok%2Fs-6366f1?style=flat-square" alt="8K Hot" />
+  <img src="https://img.shields.io/badge/8K%20Decode-55.8%20tok%2Fs-06b6d4?style=flat-square" alt="8K Decode" />
+  <img src="https://img.shields.io/badge/8K%20Hot-54.2%20tok%2Fs-6366f1?style=flat-square" alt="8K Hot" />
   <img src="https://img.shields.io/badge/Context-128K-3b82f6?style=flat-square" alt="Context" />
   <img src="https://img.shields.io/badge/Budget-24%20GiB-0f172a?style=flat-square" alt="Budget" />
   <img src="https://img.shields.io/badge/API-OpenAI%20Compatible-111827?style=flat-square" alt="OpenAI Compatible" />
@@ -50,11 +50,11 @@
 
 ## ✨ 为什么选择 Splash-fast？
 
-**一切以这台 M4 Air 的实测为准。** 不换模型、不换量化、不换 KV，只把引擎层能确认的收益做进去。
+**一切以这台 M4 Air 的实测为准。** 引擎层只保留在同一模型、同一 KV、同一预算下经 ABBA 确认的改动；模型可以换，换模型后重新实测。
 
 | 维度 | 说明 |
 | :--- | :--- |
-| 🎯 **目标明确** | 只服务一个配置：无风扇 MacBook Air M4（10 核 GPU / 32 GB）、24 GiB 引擎预算、QAT 5.2-bit、RadixArk DFlash2、NVFP4 KV、128K 上下文 |
+| 🎯 **目标明确** | 只服务一台机器：无风扇 MacBook Air M4（10 核 GPU / 32 GB）、24 GiB 引擎预算、RadixArk DFlash2、NVFP4 KV、128K 上下文；当前默认模型是 Unsloth UD-Q4_K_M，此前是 QAT 5.2-bit MLX |
 | 📏 **同机 A/B** | 每个改动集都按 ABBA 顺序测冷/热请求，长上下文用内核对等验证，并记录接受率、内存压力与热状态 |
 | 🧯 **升级说明** | 1.0.1（对应上游 1.9.1）采用持久缓存格式 v3（RoPE 修正），旧的 23–25G v2 缓存不再复用，首次长会话需重建；模型权重、草稿权重、KV 格式不变 |
 | 🔍 **结果透明** | 原始 TSV、方法、失败实验和 1.9.0 对照都在[实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)公开 |
@@ -65,9 +65,25 @@
 <a id="performance"></a>
 ## 📊 实机性能
 
-测试平台：MacBook Air M4，10 核 GPU，32 GB 统一内存，无风扇。配置：Qwen4-35B-A3B QAT 5.2-bit MLX、RadixArk DFlash2、NVFP4 KV、128K 上下文、24 GiB 预算、512 输出 token、`temperature=0`。
+测试平台：MacBook Air M4，10 核 GPU，32 GB 统一内存，无风扇。所有数据：RadixArk DFlash2、NVFP4 KV、24 GiB 预算、512 输出 token、`temperature=0`。**模型分两段**：第 0 节是当前默认的 Unsloth UD-Q4_K_M；第 1–3 节及图 1–4 是更换模型前用 QAT 5.2-bit MLX 测的历史数据，两组数字不能直接相比。
 
-### 0. 当前版本：`1.0.1`（对应上游 Splash 1.9.1，2026-12-22）
+### 0. 当前默认配置：Splash-fast 1.0.1 + Unsloth UD-Q4_K_M（2026-12-23）
+
+模型 [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) 的 `UD-Q4_K_M` 两个分片（约 35 GB）；8K/32K/64K 用默认 128K 上下文，128K 输入（131,651 tokens 超过 128K 上下文的 131,071 输入上限）用 256K 上下文。每档 3 轮冷/热请求，TTFT、Decode、接受率为中位数，Prefill 为 3 轮均值：
+
+| 输入 | 冷 TTFT | 冷 Prefill | 冷 Decode | 冷接受率 | 热 TTFT | 热 Decode |
+|---:|---:|---:|---:|---:|---:|---:|
+| 8K | 21.23 s | 390 tok/s | 55.8 tok/s | 0.556 | 0.10 s | 54.2 tok/s |
+| 32K | 107.11 s | 320 tok/s | 41.6 tok/s | 0.437 | 0.28 s | 41.9 tok/s |
+| 64K | 194.47 s | 341 tok/s | 49.6 tok/s | 0.568 | 0.20 s | 47.4 tok/s |
+| 128K | 394.89 s | 337 tok/s | 45.3 tok/s | 0.570 | 0.30 s | 35.1 tok/s |
+
+- 三轮波动大：冷 Decode 8K 为 47.8–58.4、32K 为 31.4–47.1 tok/s，主要随 DFlash2 接受率变化，单个中位数不能代表引擎性能。
+- 内存：128K 上下文下常驻路由专家 9,292 / 10,240（90.7%），PLE 10,986 MiB 走 SSD，余量约 877 MiB；256K 上下文测完后余量约 168 MiB；`system_pressure` 全程 normal，swap 约 418–426 MiB。
+- 调优参数（同轮 ABBA，均无可测收益，保持默认）：`--expert-file-cache on`（关闭时专家命中率已 99.7%）、PR #1417 Hyper-Connection register tile（每周期 GPU 时间 70.47 → 70.92 ms）。`--verify-rows auto`（默认）在专家流式时输出不逐次一致，比较两个版本的输出需用 `--verify-rows all`。
+- 只测了速度和 4/4 功能烟测，未做完整 Coding / Agent 质量回归。原始 TSV：[实测仓库 results/](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/tree/main/results)。
+
+### 1. 版本 `1.0.1`（对应上游 Splash 1.9.1，2026-12-22；QAT 5.2-bit 测得）
 
 - 基于官方 Splash 1.9.1（`4250b866`），只保留默认关闭的 M4 测量钩子；不包含 PR #1308（rc1 实测没有 Prefill 增益，且 Decode/接受率不稳）。
 - 相对 `1.0.0`：方案 A 的 8K/32K/64K/128K 冷 TTFT 中位数分别约 **−12.9% / −10.2% / −8.9% / −7.2%**（来自 1.9.1 候选对 1.0.0 的 ABBA，主要由上游 1.9.1 的 Prefill/prefix 改动贡献）。
@@ -75,7 +91,7 @@
 - 代价：持久缓存格式 v3，旧的 v2 缓存需重建一次；常驻路由专家 **9,300 vs 9,368 / 10,240**；输出与 1.8.2 不逐位一致。
 - 下面的图 1–2 展示 `1.0.0` 时期的基线/优化阶梯；`1.0.1` 的数据见上方与 [发布说明](docs/release-notes/1.0.1.md)。候选预发布标签 `1.9.1-m4air.1-rc1/rc2` 仅作为构建快照，正式发布统一记为 `1.0.1`。
 
-### 1. M4 Air 基线与优化阶梯
+### 2. M4 Air 基线与优化阶梯（历史，QAT 5.2-bit）
 
 <p align="center">
   <img src="assets/benchmarks/01_m4air_baseline.png" alt="M4 Air 基线：官方 Splash 1.8.2 的冷 TTFT 与 Decode" width="100%" />
@@ -88,7 +104,7 @@
 - 128K 冷 Prefill 约 7 分钟，256K 约 16 分钟；日常保持 128K，256K / 272K 只作手动实验。
 - 无风扇机器跨时段漂移 20–40%，所有版本差异都必须在同一轮 ABBA 内比较。热状态、内存压力、接受率和原始 TSV 见[实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md)。
 
-### 2. 与上游最新版的三方对照
+### 3. 与上游 1.9.0 的三方对照（历史，QAT 5.2-bit）
 
 <p align="center">
   <img src="assets/benchmarks/03_threeway_vs_upstream.png" alt="Splash-fast 1.0.0 与上游 Splash 1.9.0 的三方对照" width="100%" />
@@ -98,7 +114,7 @@
 
 ## 🔍 上游对比
 
-> **版本说明：上游没有发布 1.8.3。** Splash 官方 tag 从 **1.8.2**（2026-12-14，`dc47951c`）跳到 **1.9.0**（2026-12-20，`5ec5eb71`），随后发布 **1.9.1**（`4250b866`）。当前独立版本 **`1.0.1` 对应上游 Splash 1.9.1**；与官方 1.9.1 在方案 A 128K 三轮同热态测试中基本等价，之前对 `1.0.0` 的 Prefill 提升来自上游 1.9.1。下表保留 `1.0.0` 时期对 1.9.0 的历史对照。
+> **版本说明：上游没有发布 1.8.3。** Splash 官方 tag 从 **1.8.2**（2026-12-14，`dc47951c`）跳到 **1.9.0**（2026-12-20，`5ec5eb71`），随后发布 **1.9.1**（`4250b866`）。当前独立版本 **`1.0.1` 对应上游 Splash 1.9.1**；与官方 1.9.1 在方案 A 128K 三轮同热态测试中基本等价，之前对 `1.0.0` 的 Prefill 提升来自上游 1.9.1。下表保留 `1.0.0` 时期对 1.9.0 的历史对照，测试模型为 QAT 5.2-bit。
 
 | 维度 | 上游 Splash 1.8.2 | 上游 Splash 1.9.0 | Splash-fast 1.0.0 |
 | :--- | :--- | :--- | :--- |
@@ -120,7 +136,7 @@
   <img src="assets/benchmarks/04_architecture.png" alt="Splash-fast 1.0.0 架构与版本来源" width="100%" />
 </p>
 
-同一套模型权重与 KV 格式：Qwen4-35B-A3B QAT 5.2-bit MLX（34.5 GiB）、RadixArk DFlash2（753 MiB）、NVFP4 KV、128K 上下文、24 GiB 预算。Splash-fast 只改引擎执行路径：QSA 稀疏注意力、DFlash2 投机解码与 Target 验证、M4 Metal 内核、SSD 前缀缓存，以及通过 OpenAI 兼容 API 对外提供服务。
+引擎读取 MLX safetensors 与 GGUF 两种权重：当前默认 Unsloth UD-Q4_K_M GGUF（约 35 GB），此前为 QAT 5.2-bit MLX（34.5 GiB）；草稿 RadixArk DFlash2（753 MiB）、NVFP4 KV、128K 上下文、24 GiB 预算不变。Splash-fast 只改引擎执行路径：QSA 稀疏注意力、DFlash2 投机解码与 Target 验证、M4 Metal 内核、SSD 前缀缓存，以及通过 OpenAI 兼容 API 对外提供服务。上图标注的 1.0.0 来源结构仍适用于 1.0.1 的引擎层。
 
 ---
 
@@ -144,18 +160,18 @@ cd "splash-${VERSION}-arm64-macos26"
 ```bash
 python3 -m pip install -U "huggingface_hub[cli]"
 mkdir -p models
-hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX --local-dir models/qat-5.2bit
+hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q4_K_M/*" --local-dir models/unsloth-qwen4-35b-a3b-gguf
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
 ```
 
-主模型约 34.5 GiB，草稿约 753 MiB。国内可用 ModelScope 镜像，下载后注意校验哈希。
+主模型为 `UD-Q4_K_M/` 下的两个 GGUF 分片（23.7 GB + 11.5 GB），草稿约 753 MiB。国内可用 ModelScope 镜像，下载后注意校验哈希。
 
 ### 3. 启动服务
 
 ```bash
 ./python/bin/python3 -s -u install/launcher.py serve \
-  --model local/qwen4-qat-5.2 \
-  --model-dir "$PWD/models/qat-5.2bit" \
+  --model local/qwen4-unsloth-ud-q4-km \
+  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M" \
   --draft-model "$PWD/models/dflash2-radixark" \
   --language-only --offline \
   --host 127.0.0.1 --port 18800 \
@@ -165,7 +181,7 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
   --served-model-name qwen4 --announce-served-name
 ```
 
-启动后 OpenAI 兼容接口为 `http://127.0.0.1:18800/v1`（模型名 `qwen4`）。需要局域网访问时改为 `--host 0.0.0.0` 并配置鉴权（见 [server 文档](docs/server.md)）；默认只监听回环地址且无鉴权。加载 PEFT 适配器加 `--lora DIR`。`--max-context 256K` / `272K` 只作手动实验，日常保持 128K。`--persistent-cache` 让 SSD 前缀缓存在重启后仍然有效；缓存标识变化后的第一个冷请求需要完整 Prefill。
+启动后 OpenAI 兼容接口为 `http://127.0.0.1:18800/v1`（模型名 `qwen4`）。需要局域网访问时改为 `--host 0.0.0.0` 并配置鉴权（见 [server 文档](docs/server.md)）；默认只监听回环地址且无鉴权。加载 PEFT 适配器加 `--lora DIR`。约 131K tokens 的输入需要 `--max-context 256K`（128K 上下文的输入上限为 131,071 tokens）；256K / 272K 只作手动实验，日常保持 128K。`--persistent-cache` 让 SSD 前缀缓存在重启后仍然有效；缓存标识变化后的第一个冷请求需要完整 Prefill。其他调优参数实测无收益，不必传，见上方第 0 节。
 
 ---
 
@@ -185,6 +201,7 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 ## ⚠️ 限制
 
 - **单机数据**：所有数字都来自同一台无风扇 M4 Air 32 GB，纯文本（`--language-only`）。不对其他 Mac、其他模型或视觉能力作声明。
+- **质量未完整回归**：当前 Unsloth UD-Q4_K_M 只做了速度测试和 4/4 功能烟测；不能据此宣称它与 QAT 5.2-bit 能力等价。
 - **无风扇波动**：跨时段 20–40%，小幅差异需要同轮 ABBA 才能判断。实测仓库里标为估算的数字是估算，不是端到端实测。
 - **权重不随仓库分发**：模型和草稿权重及其许可证由各自仓库提供。
 - **独立项目**：与 Inco AI 无关，也不是官方 Splash 发布。问题请提到本仓库；上游 Splash 的问题请提到 [incoai/splash](https://github.com/incoai/splash/issues)。
@@ -196,14 +213,14 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 - 版本映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md)
 - M4 Air 调优笔记：[local-m4-air.md](docs/local-m4-air.md)、[decode 剖析](docs/local-m4-decode-profile.md)、[decode 统计](docs/local-m4-decode-census.md)、[MoE 接受率](docs/local-m4-acceptance-moe.md)
 - 发布说明：[1.0.1](docs/release-notes/1.0.1.md)、[1.0.0](docs/release-notes/1.0.0.md)，以及历史快照（[1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md)、[1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md)、[1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md)、[1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)）
-- 完整实测记录与部署指南：[qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)（[splash-fast 说明](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md) · [方案 A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/plan-a-qat-splash.md)）
+- 完整实测记录与部署指南：[qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)（[splash-fast 说明](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md) · [方案 A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/plan-a-qat-splash.md)；文件名沿用旧名，内容已更新为 Unsloth 配置）
 - 引擎文档：[docs/README.md](docs/README.md)
 
 ---
 
 ## Models
 
-Splash-fast 1.0.1 继续使用上游的模型目录；日常方案 A 固定使用 Qwen4-35B-A3B QAT 5.2-bit（见[快速开始](#-快速开始)）。上游编排的其他可用模型如下：
+Splash-fast 1.0.1 继续使用上游的模型目录；日常方案 A 使用下表第一行的 Unsloth `UD-Q4_K_M`（见[快速开始](#-快速开始)），QAT 5.2-bit 已不再是默认。上游编排的其他可用模型如下：
 
 | Model | GGUF example | MLX example |
 | --- | --- | --- |
