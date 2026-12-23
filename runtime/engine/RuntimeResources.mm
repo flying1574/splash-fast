@@ -1497,9 +1497,14 @@ RuntimeResources::create(const RuntimeResourcesConfig &config,
         const auto started = AwakeClock::now();
         result->aneProjection_ =
             std::make_unique<ops::AneProjection>(*result->backend_, projections, config.cancelled);
+        // Stage P3: a command's chunks pipeline their projections with the GPU's
+        // work (QwenTarget::addPrefillLayersPipelined).
+        const char *pipeline = std::getenv("SPLASH_ANE_GDN_PIPELINE");
+        result->aneProjection_->setPipelined(pipeline && std::string_view(pipeline) == "1");
         logLine("Neural Engine GDN input projections: ", result->aneProjection_->layers(), " layers, ",
                 result->aneProjection_->allocatedBytes() >> 20, " MiB of surfaces, program up in ", std::fixed,
-                std::setprecision(2), millisecondsSince(started) / 1000.0, " s (SPLASH_ANE_GDN=1).");
+                std::setprecision(2), millisecondsSince(started) / 1000.0, " s (SPLASH_ANE_GDN=1",
+                result->aneProjection_->pipelined() ? ", pipelined: SPLASH_ANE_GDN_PIPELINE=1" : "", ").");
       } catch (const ane::Interrupted &) {
         throw;
       } catch (const std::exception &error) {

@@ -5486,9 +5486,11 @@ ModelTelemetry Runtime::telemetry() const noexcept {
   if (const ops::AneProjection *projection = impl_->aneProjection) {
     result.aneProjection.enabled = true;
     result.aneProjection.stopped = projection->retired();
+    result.aneProjection.pipelined = projection->pipelined();
     result.aneProjection.reason = projection->reason();
     result.aneProjection.commands = projection->served().commands;
     result.aneProjection.evaluations = projection->served().evaluations;
+    result.aneProjection.pipelinedCommands = projection->served().pipelined;
     result.aneProjection.milliseconds = projection->served().milliseconds;
   }
   for (uint32_t lanes = 1; impl_->stepCosts && lanes <= impl_->geometry.target.lanes; ++lanes)

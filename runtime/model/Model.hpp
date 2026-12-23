@@ -1045,9 +1045,9 @@ struct ModelTelemetry final {
   // commands and evaluations they served and the Neural Engine's time over
   // them; and the commands the GPU ran again alone once their work failed.
   struct AneProjectionTelemetry final {
-    bool enabled = false, stopped = false;
+    bool enabled = false, stopped = false, pipelined = false;
     std::string reason;
-    uint64_t commands = 0, evaluations = 0;
+    uint64_t commands = 0, evaluations = 0, pipelinedCommands = 0;
     double milliseconds = 0.0;
   };
   AneProjectionTelemetry aneProjection;

@@ -175,6 +175,8 @@ bool AneProjection::begin() {
   jobs_.clear();
   current_.reset();
   staged_.reset();
+  pending_.reset();
+  overlapped_ = false;
   return !handoff_.retired();
 }
 
@@ -194,19 +196,26 @@ void AneProjection::addWeights(metal::CommandGraph &graph, uint32_t layer) const
   }
 }
 
-// A chunk's layer: the chunk's rows packed for the ANE, the event raised for
-// its evaluation, the wait for it, and the output unpacked. The command's
-// first layer's weights stage before its first chunk's packing; each layer's
-// first chunk, once it raised the event, stages the next layer's into the
-// other set while the ANE runs, so the GPU's copy overlaps the evaluation.
-// That set was last read by the evaluations of the layer before this one,
-// whose waits the GPU met before it reaches the copy.
 void AneProjection::add(metal::CommandGraph &graph, uint32_t layer, const metal::MetalBuffer &normalized,
                         const metal::MetalBuffer &output, uint32_t rows) {
+  submit(graph, layer, normalized, rows);
+  collect(graph, output);
+}
+
+// A chunk's layer: the chunk's rows packed for the ANE and the event raised
+// for its evaluation (submit), then the wait for it and the output unpacked
+// (collect). The command's first layer's weights stage before its first
+// chunk's packing; each layer's first chunk, once it raised the event, stages
+// the next layer's into the other set while the ANE runs, so the GPU's copy
+// overlaps the evaluation. That set was last read by the evaluations of the
+// layer before this one, whose waits the GPU met before it reaches the copy:
+// a layer's chunks are all collected before the next layer's first submits.
+void AneProjection::submit(metal::CommandGraph &graph, uint32_t layer, const metal::MetalBuffer &normalized,
+                           uint32_t rows) {
+  if (pending_) throw std::logic_error("ANE projection submits a chunk while another is not collected");
   if (!takesChunk(rows)) throw std::invalid_argument("ANE projection does not take a chunk of these rows");
   if (layer >= layers_.size()) throw std::invalid_argument("ANE projection has no such GDN layer");
   requireBytes(normalized, uint64_t{rows} * hidden_ * sizeof(uint16_t), "ANE projection input");
-  requireBytes(output, uint64_t{rows} * rowWidth_ * sizeof(uint16_t), "ANE projection output");
   const bool first = current_ != layer;
   if (first) {
     if (current_ && *current_ + 1 != layer)
@@ -228,8 +237,18 @@ void AneProjection::add(metal::CommandGraph &graph, uint32_t layer, const metal:
     staged_ = layer + 1;
   }
   const uint64_t done = handoff_.next();
-  graph.wait(handoff_.event(), done);
-  jobs_.push_back({function, layer & 1, ready, done});
+  pending_ = Pending{{function, layer & 1, ready, done}, rows, graph.dispatches().size()};
+}
+
+void AneProjection::collect(metal::CommandGraph &graph, const metal::MetalBuffer &output) {
+  if (!pending_) throw std::logic_error("ANE projection collects with no chunk submitted");
+  const Pending pending = *std::exchange(pending_, std::nullopt);
+  if (graph.dispatches().size() > pending.encodedAt) overlapped_ = true;
+  const uint32_t rows = pending.rows;
+  requireBytes(output, uint64_t{rows} * rowWidth_ * sizeof(uint16_t), "ANE projection output");
+  graph.wait(handoff_.event(), pending.job.done);
+  jobs_.push_back(pending.job);
+  const uint32_t tiles = (rows + ANE_PROJECTION_TILE - 1) / ANE_PROJECTION_TILE;
   graph.add("ane_projection_output", {output_.buffer, output, status_},
             AneProjectionOutputParams{width_, output_.strideBytes / uint32_t{sizeof(_Float16)}, rows, rowWidth_},
             {tiles, (rowWidth_ + ANE_PROJECTION_TILE - 1) / ANE_PROJECTION_TILE, 1},
@@ -237,12 +256,14 @@ void AneProjection::add(metal::CommandGraph &graph, uint32_t layer, const metal:
 }
 
 metal::CommandTicket AneProjection::commit(const metal::CommandGraph &graph, metal::CommandCompletion completion) {
+  if (pending_) throw std::logic_error("ANE projection commits a command whose last chunk is not collected");
   if (jobs_.size() > kMostInFlight)
     throw std::logic_error("ANE projection command queues " + std::to_string(jobs_.size()) +
                            " evaluations, more than the Neural Engine holds in flight");
   const std::vector<Job> jobs = std::exchange(jobs_, {});
   unfinished_ = !jobs.empty();
   committedEvaluations_ = static_cast<uint32_t>(jobs.size());
+  committedOverlapped_ = std::exchange(overlapped_, false);
   metal::CommandTicket ticket;
   try {
     ticket = backend_.submitCommandAsync(graph.command(), std::move(completion));
@@ -279,6 +300,7 @@ bool AneProjection::finish() {
   if (committedEvaluations_) {
     ++served_.commands;
     served_.evaluations += committedEvaluations_;
+    if (committedOverlapped_) ++served_.pipelined;
     served_.milliseconds += std::chrono::duration<double, std::milli>(ran->total).count();
   }
   committedEvaluations_ = 0;

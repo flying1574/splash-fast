@@ -244,6 +244,18 @@ bool Qwen4ExpTarget::defersCombine(const PrefillStep &step, uint32_t index) cons
 }
 
 void Qwen4ExpTarget::addPrefillLayer(PrefillStep &step, uint32_t index) const {
+  const ops::PreparedInput input = addPrefillLayerHead(step, index);
+  addPrefillLayerTail(step, index, input);
+}
+
+void Qwen4ExpTarget::addPrefillLayerTail(PrefillStep &step, uint32_t index) const {
+  // A pipelined GDN layer's mixer collects its projection from the Neural
+  // Engine, which read the plain normalized rows: the prepared table the head
+  // returned is not read.
+  addPrefillLayerTail(step, index, ops::PreparedInput{});
+}
+
+ops::PreparedInput Qwen4ExpTarget::addPrefillLayerHead(PrefillStep &step, uint32_t index) const {
   const QwenTargetPrefillBuffers &b = step.buffers;
   const Qwen4Scratch &h = step.scratch;
   const uint32_t rows = step.rows;
@@ -288,15 +300,27 @@ void Qwen4ExpTarget::addPrefillLayer(PrefillStep &step, uint32_t index) const {
       for (const QwenTargetStateCapture &capture : sequence.stateCaptures)
         addCaptureHistory(step.graph, h, sequence.rowBegin, sequence.auxiliaryIn, capture);
   }
+  // The mixer's mix, into the normalized rows its input projection reads,
+  // and the draft's capture of the previous layer's id from them.
+  const ops::PreparedInput input = std::visit(
+      [&](const auto &mixer) {
+        return addMix(step, layer.mixerHyper, b.normalized, index && defersCombine(step, index - 1),
+                      linear(step).plan(mixer.inputProjection, step.rows).input());
+      },
+      layer.mixer);
+  // A family whose drafts read the next layer's mix (draftReadsNextMix)
+  // captures the previous layer's id from the rows this mix wrote, which its
+  // plain and table layouts both write.
+  if (geometry_.draftReadsNextMix && index) addDraftCapture(step, index - 1, b.normalized);
+  return input;
+}
+
+void Qwen4ExpTarget::addPrefillLayerTail(PrefillStep &step, uint32_t index, ops::PreparedInput input) const {
+  const QwenTargetPrefillBuffers &b = step.buffers;
+  const Qwen4Scratch &h = step.scratch;
+  const Qwen4ExpLayerWeights &layer = *applications_[index];
   std::visit(
       [&](const auto &mixer) {
-        const ops::PreparedInput input =
-            addMix(step, layer.mixerHyper, b.normalized, index && defersCombine(step, index - 1),
-                   linear(step).plan(mixer.inputProjection, step.rows).input());
-        // A family whose drafts read the next layer's mix (draftReadsNextMix)
-        // captures the previous layer's id from the rows this mix wrote,
-        // which its plain and table layouts both write.
-        if (geometry_.draftReadsNextMix && index) addDraftCapture(step, index - 1, b.normalized);
         if constexpr (std::is_same_v<std::remove_cvref_t<decltype(mixer)>, QwenGdnWeights>)
           addPrefillMixer(step, mixer, input, {h.branch, {}});
         else

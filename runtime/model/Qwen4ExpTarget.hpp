@@ -91,6 +91,15 @@ private:
   void addPrefillBegin(PrefillStep &step) const;
   [[nodiscard]] bool attends(uint32_t index) const;
   void addPrefillLayer(PrefillStep &step, uint32_t index) const;
+  // addPrefillLayer in two parts, for a GDN layer whose input projection the
+  // Neural Engine runs pipelined (QwenTarget::addPrefillLayersPipelined):
+  // the head runs the loop steps, the PLE and the mixer's mix, into the
+  // normalized rows the projection reads, and returns their layout for its
+  // plan; the tail runs the mixer, the FFN's mix and its routing. The tail of
+  // one argument is the pipelined layer's, whose projection reads no table.
+  [[nodiscard]] ops::PreparedInput addPrefillLayerHead(PrefillStep &step, uint32_t index) const;
+  void addPrefillLayerTail(PrefillStep &step, uint32_t index, ops::PreparedInput input) const;
+  void addPrefillLayerTail(PrefillStep &step, uint32_t index) const;
   // The PLE history a state captured `capture.row` rows into a sequence
   // holds: the history of `auxiliaryIn` advanced by those rows of the
   // sequence's convolution inputs from `rowBegin` of the chunk's scratch.

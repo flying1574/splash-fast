@@ -9,6 +9,12 @@
 // - two chunks of one command over three layers, interleaved by layer as a
 //   prefill command adds them, compute what each computes in a command alone,
 //   bit for bit, and what the GPU computes;
+// - the same two chunks in the pipelined order of stage P3 (submit then
+//   collect, the next chunk submitted after the one before was collected and
+//   before the GPU's work for that chunk, a layer's first chunk submitted
+//   beside the layer before's last), with GPU copies between, compute what
+//   add() computes, bit for bit; and a submission over an uncollected chunk,
+//   a collection with none submitted and a commit with one uncollected throw;
 // - a row of activations past fp16's range (6e4 a value: bf16 holds it, the
 //   ANE's fp16 overflows) stops the split: finish() reports the command's
 //   results unusable, and the split takes no command again. (The ANE
@@ -24,6 +30,7 @@
 #include "metal/abi/QuantFormat.h"
 #include "ops/AneProjection.hpp"
 #include "ops/Linear.hpp"
+#include "ops/RowCopy.hpp"
 
 #include <algorithm>
 #include <array>
@@ -243,6 +250,86 @@ void command(MetalBackend &backend, AneProjection &split) {
           "each computes alone");
 }
 
+// The two chunks of command() in stage P3's order: within a layer, chunk 1 is
+// submitted once chunk 0 was collected and before the GPU's work after that
+// collection (here a copy of chunk 0's output, as the mixer reads it), and the
+// next layer's chunk 0 is submitted before the layer's last GPU work, as the
+// pipelined loop submits beside the experts. Against add() in the same
+// command: bit for bit. Then the order's misuses throw.
+void pipelined(MetalBackend &backend, AneProjection &split) {
+  constexpr std::array<uint32_t, 2> kRows{2048, 1024};
+  std::array<MetalBuffer, 2> inputs, serial, pipe;
+  for (size_t c = 0; c < 2; ++c) {
+    inputs[c] = chunkRows(backend, normalRows(kRows[c]));
+    serial[c] = test::sharedBuffer(backend, uint64_t{kRows[c]} * kOutputs * 2 * kLayers);
+    pipe[c] = test::sharedBuffer(backend, uint64_t{kRows[c]} * kOutputs * 2 * kLayers);
+  }
+  const MetalBuffer copies = test::sharedBuffer(backend, uint64_t{kRows[0]} * kOutputs * 2 * kLayers);
+  const auto view = [&](const MetalBuffer &buffer, size_t c, uint32_t index) {
+    const uint64_t bytes = uint64_t{kRows[c]} * kOutputs * 2;
+    return backend.view(buffer, index * bytes, bytes);
+  };
+  // Chunk 0's collected rows of a layer, bf16, into that layer's rows of
+  // `copies` (RowCopy, a GPU dispatch).
+  const auto copy = [&](CommandGraph &graph, uint32_t index) {
+    const RowRegion rows{.row = index * kRows[0], .stride = kOutputs, .column = 0};
+    RowCopy::add(graph, pipe[0], rows, copies, rows, kRows[0], kOutputs);
+  };
+  const uint64_t counted = split.served().pipelined;
+  if (!split.begin()) throw std::runtime_error("ANE projection stopped: " + split.reason());
+  CommandGraph one;
+  for (uint32_t index = 0; index < kLayers; ++index)
+    for (size_t c = 0; c < 2; ++c) split.add(one, index, inputs[c], view(serial[c], c, index), kRows[c]);
+  static_cast<void>(split.commit(one, {}).wait());
+  if (!split.finish()) throw std::runtime_error("ANE projection failed: " + split.reason());
+  if (split.served().pipelined != counted) fail("a command of add() alone counted as pipelined");
+
+  const uint64_t before = split.served().pipelined;
+  if (!split.begin()) throw std::runtime_error("ANE projection stopped: " + split.reason());
+  CommandGraph graph;
+  split.submit(graph, 0, inputs[0], kRows[0]);
+  for (uint32_t index = 0; index < kLayers; ++index) {
+    split.collect(graph, view(pipe[0], 0, index));
+    split.submit(graph, index, inputs[1], kRows[1]);
+    copy(graph, index);
+    split.collect(graph, view(pipe[1], 1, index));
+    if (index + 1 < kLayers) split.submit(graph, index + 1, inputs[0], kRows[0]);
+  }
+  static_cast<void>(split.commit(graph, {}).wait());
+  if (!split.finish()) throw std::runtime_error("ANE projection failed: " + split.reason());
+  if (split.served().pipelined != before + 1) fail("the pipelined command was not counted");
+  for (size_t c = 0; c < 2; ++c)
+    if (std::memcmp(pipe[c].contents(), serial[c].contents(), pipe[c].sizeBytes()) != 0)
+      fail("chunk " + std::to_string(c) + " pipelined differs from add()'s");
+  if (std::memcmp(copies.contents(), serial[0].contents(), copies.sizeBytes()) != 0)
+    fail("the GPU's copy after a collection read other than the collected output");
+
+  const auto throws = [&](const char *what, auto &&body) {
+    if (!split.begin()) throw std::runtime_error("ANE projection stopped: " + split.reason());
+    CommandGraph misuse;
+    bool threw = false;
+    try {
+      body(misuse);
+    } catch (const std::logic_error &) {
+      threw = true;
+    }
+    if (!threw) fail(std::string(what) + " did not throw");
+  };
+  throws("a submission over an uncollected chunk", [&](CommandGraph &g) {
+    split.submit(g, 0, inputs[0], kRows[0]);
+    split.submit(g, 0, inputs[1], kRows[1]);
+  });
+  throws("a collection with none submitted",
+         [&](CommandGraph &g) { split.collect(g, view(pipe[0], 0, 0)); });
+  throws("a commit with a chunk uncollected", [&](CommandGraph &g) {
+    split.submit(g, 0, inputs[0], kRows[0]);
+    static_cast<void>(split.commit(g, {}));
+  });
+  if (split.retired()) fail("a misuse stopped the split");
+  section("pipelined: two chunks over 3 layers in stage P3's order, GPU work between, compute bit for bit what "
+          "add() computes; misuses of the order throw");
+}
+
 void overflow(MetalBackend &backend, const std::vector<Layer> &layers) {
   std::vector<const Projection *> projections;
   for (const Layer &l : layers) projections.push_back(&l.projection);
@@ -302,6 +389,7 @@ int main(int argc, char **argv) {
     const Linear linear(backend.capabilities(), Int8Activations::Off, StepKind::Prefill);
     chunks(backend, split, layers, linear);
     command(backend, split);
+    pipelined(backend, split);
     refusals(backend, layers);
     overflow(backend, layers);
   } catch (const std::exception &error) {

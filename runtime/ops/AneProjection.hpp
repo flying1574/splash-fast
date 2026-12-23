@@ -35,6 +35,12 @@ namespace splash::ops {
 // for the life of the process: finish() then reports the command's results
 // unusable, and the caller runs the command again on the GPU alone, as every
 // later command runs.
+//
+// Stage P3 pipelines a layer's chunks (pipelined(), SPLASH_ANE_GDN_PIPELINE=1):
+// a chunk's evaluation is submitted before the GPU's work that comes before
+// its output is collected, so that the ANE runs it beside that work. One
+// evaluation is in flight at a time, on the one input and output surface: a
+// chunk is submitted after the chunk before it was collected.
 class AneProjection final {
 public:
   // A chunk runs on the smallest of the program's functions that holds it,
@@ -81,11 +87,17 @@ public:
   [[nodiscard]] bool takes(std::span<const uint32_t> rows) const;
   [[nodiscard]] bool retired() const { return handoff_.retired(); }
   [[nodiscard]] std::string reason() const { return handoff_.reason(); }
+  // Whether the target pipelines a layer's chunks through submit() and
+  // collect() (stage P3) rather than adding each chunk's projection whole.
+  void setPipelined(bool pipelined) noexcept { pipelined_ = pipelined; }
+  [[nodiscard]] bool pipelined() const noexcept { return pipelined_; }
 
   // The commands finish() found on the ANE since the split was built, their
   // evaluations, and the Neural Engine's milliseconds over them.
+  // Of them, `pipelined` commands ran stage P3's order: a chunk submitted
+  // with GPU work encoded between it and the collection before it.
   struct Served final {
-    uint64_t commands = 0, evaluations = 0;
+    uint64_t commands = 0, evaluations = 0, pipelined = 0;
     double milliseconds = 0.0;
   };
   [[nodiscard]] const Served &served() const noexcept { return served_; }
@@ -96,9 +108,17 @@ public:
   // (takesChunk), after begin():
   // output[rows][outputSize] = normalized[rows][hidden] x W^T, bf16,
   // as the GPU's projection writes it. The command's chunks add each layer in
-  // turn, from its first.
+  // turn, from its first. add() is submit() then collect().
   void add(metal::CommandGraph &graph, uint32_t layer, const metal::MetalBuffer &normalized,
            const metal::MetalBuffer &output, uint32_t rows);
+  // The chunk's rows packed for the ANE and its evaluation started once the
+  // GPU reaches it; a layer's first chunk then stages the next layer's
+  // weights while the ANE runs. Throws std::logic_error while a submitted
+  // chunk is not collected.
+  void submit(metal::CommandGraph &graph, uint32_t layer, const metal::MetalBuffer &normalized, uint32_t rows);
+  // The GPU's wait for the submitted chunk's evaluation, and its output
+  // unpacked into `output`. Throws std::logic_error with no chunk submitted.
+  void collect(metal::CommandGraph &graph, const metal::MetalBuffer &output);
   // Submits the command encoded since begin()
   // (MetalBackend::submitCommandAsync), then starts its ANE evaluations. A
   // submission that throws starts none and stops the split before the
@@ -121,6 +141,14 @@ private:
   struct Job final {
     uint32_t function, set;
     uint64_t ready, done;
+  };
+  // The chunk submitted and not yet collected: its job, rows, and the
+  // command's dispatches once it was submitted (work encoded after them runs
+  // beside its evaluation).
+  struct Pending final {
+    Job job;
+    uint32_t rows;
+    size_t encodedAt;
   };
 
   void addWeights(metal::CommandGraph &graph, uint32_t layer) const;
@@ -147,9 +175,14 @@ private:
   // it added last, and the last layer whose weights it staged.
   std::vector<Job> jobs_;
   std::optional<uint32_t> current_, staged_;
+  std::optional<Pending> pending_;
   uint32_t committedEvaluations_ = 0;
   bool unfinished_ = false;
+  // Whether the command encoding (committing) ran stage P3's order: GPU work
+  // encoded between a chunk's submission and its collection.
+  bool overlapped_ = false, committedOverlapped_ = false;
   bool warned_ = false;
+  bool pipelined_ = false;
   Served served_;
   uint64_t allocatedBytes_ = 0;
   // Destroyed first: it waits for the evaluations the ANE has not reported.
