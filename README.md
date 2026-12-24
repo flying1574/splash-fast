@@ -12,7 +12,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/flying1574/splash-fast/releases"><strong>发布版本 1.0.1</strong></a>
+  <a href="https://github.com/flying1574/splash-fast/releases"><strong>发布版本 1.1.1</strong></a>
   &nbsp;·&nbsp;
   <a href="#-实机性能"><strong>实机性能</strong></a>
   &nbsp;·&nbsp;
@@ -56,9 +56,9 @@
 | :--- | :--- |
 | 🎯 **目标明确** | 只服务一台机器：无风扇 MacBook Air M4（10 核 GPU / 32 GB）、24 GiB 引擎预算、RadixArk DFlash2、NVFP4 KV、128K 上下文；当前默认模型是 Unsloth UD-Q4_K_M，此前是 QAT 5.2-bit MLX |
 | 📏 **同机 A/B** | 每个改动集都按 ABBA 顺序测冷/热请求，长上下文用内核对等验证，并记录接受率、内存压力与热状态 |
-| 🧯 **升级说明** | 1.0.1（对应上游 1.9.1）采用持久缓存格式 v3（RoPE 修正），旧的 23–25G v2 缓存不再复用，首次长会话需重建；模型权重、草稿权重、KV 格式不变 |
+| 🧯 **升级说明** | 1.0.x / 1.1.1（对应上游 1.9.1）采用持久缓存格式 v3（RoPE 修正），旧的 23–25G v2 缓存不再复用，首次长会话需重建；从 1.0.1 升到 1.1.1 不需要重建缓存。模型权重、草稿权重、KV 格式不变 |
 | 🔍 **结果透明** | 原始 TSV、方法、失败实验和 1.9.0 对照都在[实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)公开 |
-| 🧩 **版本可追溯** | 当前独立版本 `1.0.1`（对应上游 Splash 1.9.1；`1.0.0` 保留回退），每一版对应的上游基线、包含的改动和实测结果见 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) |
+| 🧩 **版本可追溯** | 当前独立版本 `1.1.1`（对应上游 Splash 1.9.1；`1.0.1` 保留回退），每一版对应的上游基线、包含的改动和实测结果见 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) |
 
 ---
 
@@ -67,7 +67,7 @@
 
 测试平台：MacBook Air M4，10 核 GPU，32 GB 统一内存，无风扇。所有数据：RadixArk DFlash2、NVFP4 KV、24 GiB 预算、512 输出 token、`temperature=0`。**模型分两段**：第 0 节是当前默认的 Unsloth UD-Q4_K_M；第 1–3 节及图 1–4 是更换模型前用 QAT 5.2-bit MLX 测的历史数据，两组数字不能直接相比。
 
-### 0. 当前默认配置：Splash-fast 1.0.1 + Unsloth UD-Q4_K_M（2026-12-23）
+### 0. 当前默认配置：Unsloth UD-Q4_K_M（2026-12-23，Splash-fast 1.0.1 测得；1.1.1 默认关闭 ANE 时输出与 1.0.1 逐位相同）
 
 模型 [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) 的 `UD-Q4_K_M` 两个分片（约 35 GB）；8K/32K/64K 用默认 128K 上下文，128K 输入（131,651 tokens 超过 128K 上下文的 131,071 输入上限）用 256K 上下文。每档 3 轮冷/热请求，TTFT、Decode、接受率为中位数，Prefill 为 3 轮均值：
 
@@ -82,6 +82,22 @@
 - 内存：128K 上下文下常驻路由专家 9,292 / 10,240（90.7%），PLE 10,986 MiB 走 SSD，余量约 877 MiB；256K 上下文测完后余量约 168 MiB；`system_pressure` 全程 normal，swap 约 418–426 MiB。
 - 调优参数（同轮 ABBA，均无可测收益，保持默认）：`--expert-file-cache on`（关闭时专家命中率已 99.7%）、PR #1417 Hyper-Connection register tile（每周期 GPU 时间 70.47 → 70.92 ms）。`--verify-rows auto`（默认）在专家流式时输出不逐次一致，比较两个版本的输出需用 `--verify-rows all`。
 - 只测了速度和 4/4 功能烟测，未做完整 Coding / Agent 质量回归。原始 TSV：[实测仓库 results/](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/tree/main/results)。
+
+### 0.1 版本 `1.1.1`：ANE GDN Prefill（2026-12-24，Unsloth UD-Q4_K_M 测得）
+
+`1.1.1` 在 `1.0.1` 的引擎上加入可选的 Neural Engine Prefill：Qwen4 的 30 个 GDN 输入投影（Q8_0）交给 ANE 计算，默认关闭，用环境变量开启：
+
+| 设置 | 作用 | 8K 冷 TTFT | 32K 冷 TTFT |
+|---|---|---:|---:|
+| 不设（默认） | 与 `1.0.1` 相同，`--verify-rows all` 下输出逐位一致 | 19.95 s | 94.48 s |
+| `SPLASH_ANE_GDN=1` | P1：GDN 投影在 ANE 上算，GPU 等它完成 | 18.02 s（−9.7%） | 82.18 s（−13.0%） |
+| `SPLASH_ANE_GDN=1 SPLASH_ANE_GDN_PIPELINE=1` | P3：同一层的多个 chunk 交错，ANE 时间藏在 GPU 工作后面 | 17.51 s（**−12.2%**） | 75.52 s（**−20.1%**） |
+
+- 数据来自干净环境下同一二进制的三方对称对照；Decode 不变，ANE 不参与 Decode。
+- 代价：ANE 程序约占 245 MiB，常驻 KV 从 159,744 降到 114,688 tokens；输出与关闭时不逐位相同（ANE 用 fp16，相对误差约 3.4e-4）。
+- 稳定性：外置盘 40 Gb/s 下 30 分钟 Agent 测试 P3 232/232；读盘压满、72% 的 ANE 命令走流水线时 P3 86/87、ANE 关 75/75，没有 ANE 重算。
+- 目标不满足条件（非 Qwen4 GGUF、GDN 投影不是 Q8_0）或 ANE 程序起不来时，引擎记录原因并留在 GPU 上；`/status` 的 `ane_gdn.state` 为 `on` 才表示已启用。ANE 走的是私有接口，macOS 升级后可能失效。
+- 详见 [发布说明](docs/release-notes/1.1.1.md) 与实测仓库的 [ANE 设计与实测](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/ane-prefill-design.md)。
 
 ### 1. 版本 `1.0.1`（对应上游 Splash 1.9.1，2026-12-22；QAT 5.2-bit 测得）
 
@@ -114,7 +130,7 @@
 
 ## 🔍 上游对比
 
-> **版本说明：上游没有发布 1.8.3。** Splash 官方 tag 从 **1.8.2**（2026-12-14，`dc47951c`）跳到 **1.9.0**（2026-12-20，`5ec5eb71`），随后发布 **1.9.1**（`4250b866`）。当前独立版本 **`1.0.1` 对应上游 Splash 1.9.1**；与官方 1.9.1 在方案 A 128K 三轮同热态测试中基本等价，之前对 `1.0.0` 的 Prefill 提升来自上游 1.9.1。下表保留 `1.0.0` 时期对 1.9.0 的历史对照，测试模型为 QAT 5.2-bit。
+> **版本说明：上游没有发布 1.8.3。** Splash 官方 tag 从 **1.8.2**（2026-12-14，`dc47951c`）跳到 **1.9.0**（2026-12-20，`5ec5eb71`），随后发布 **1.9.1**（`4250b866`）。当前独立版本 **`1.1.1` 对应上游 Splash 1.9.1**（`1.0.1` 的引擎加上默认关闭的 ANE GDN Prefill）；`1.0.1` 与官方 1.9.1 在方案 A 128K 三轮同热态测试中基本等价，之前对 `1.0.0` 的 Prefill 提升来自上游 1.9.1。下表保留 `1.0.0` 时期对 1.9.0 的历史对照，测试模型为 QAT 5.2-bit。
 
 | 维度 | 上游 Splash 1.8.2 | 上游 Splash 1.9.0 | Splash-fast 1.0.0 |
 | :--- | :--- | :--- | :--- |
@@ -145,7 +161,7 @@
 ### 1. 下载、校验并解压
 
 ```bash
-VERSION=1.0.1
+VERSION=1.1.1
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz"
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz.sha256"
 test "$(tr -d '[:space:]' < "splash-${VERSION}-arm64-macos26.tar.gz.sha256")" = "$(shasum -a 256 "splash-${VERSION}-arm64-macos26.tar.gz" | awk '{print $1}')"
@@ -181,7 +197,7 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
   --served-model-name qwen4 --announce-served-name
 ```
 
-启动后 OpenAI 兼容接口为 `http://127.0.0.1:18800/v1`（模型名 `qwen4`）。需要局域网访问时改为 `--host 0.0.0.0` 并配置鉴权（见 [server 文档](docs/server.md)）；默认只监听回环地址且无鉴权。加载 PEFT 适配器加 `--lora DIR`。约 131K tokens 的输入需要 `--max-context 256K`（128K 上下文的输入上限为 131,071 tokens）；256K / 272K 只作手动实验，日常保持 128K。`--persistent-cache` 让 SSD 前缀缓存在重启后仍然有效；缓存标识变化后的第一个冷请求需要完整 Prefill。其他调优参数实测无收益，不必传，见上方第 0 节。
+启动后 OpenAI 兼容接口为 `http://127.0.0.1:18800/v1`（模型名 `qwen4`）。需要局域网访问时改为 `--host 0.0.0.0` 并配置鉴权（见 [server 文档](docs/server.md)）；默认只监听回环地址且无鉴权。要用 Neural Engine 加速 Prefill，在命令前加 `SPLASH_ANE_GDN=1 SPLASH_ANE_GDN_PIPELINE=1`（见上方第 0.1 节）。加载 PEFT 适配器加 `--lora DIR`。约 131K tokens 的输入需要 `--max-context 256K`（128K 上下文的输入上限为 131,071 tokens）；256K / 272K 只作手动实验，日常保持 128K。`--persistent-cache` 让 SSD 前缀缓存在重启后仍然有效；缓存标识变化后的第一个冷请求需要完整 Prefill。其他调优参数实测无收益，不必传，见上方第 0 节。
 
 ---
 
@@ -189,12 +205,12 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
 
 Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随上游 Splash 的版本号。
 
-- 当前发布：**`1.0.1`**（独立版本号，对应上游 Splash 1.9.1；`main` 与 `m4-air-qwen4`，`1.0.0` 保留为回退）
-  - 归档：`splash-1.0.1-arm64-macos26.tar.gz`（约 135 MB，不含模型权重）
-  - 发布页：[Releases](https://github.com/flying1574/splash-fast/releases) · [1.0.1](https://github.com/flying1574/splash-fast/releases/tag/1.0.1)
+- 当前发布：**`1.1.1`**（独立版本号，对应上游 Splash 1.9.1；`main`，`1.0.1` 保留为回退）
+  - 归档：`splash-1.1.1-arm64-macos26.tar.gz`（不含模型权重）
+  - 发布页：[Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.1](https://github.com/flying1574/splash-fast/releases/tag/1.1.1)
   - 归档由 `Splash-fast release` 工作流（`.github/workflows/m4-air-release.yml`）从带标签的提交构建并发布。
 - 完整映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md) —— 本项目版本 ↔ 上游 Splash 基线 ↔ 包含的 PR/修复 ↔ 实测优化点，以及旧标签 `1.8.2-m4air.1`–`.4` 的沿革。
-- 回退：`1.0.0` 归档独立存放，需手动切换，没有自动降级。
+- 回退：`1.0.1`、`1.0.0` 归档独立存放，需手动切换，没有自动降级。
 
 ---
 
@@ -212,7 +228,7 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 
 - 版本映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md)
 - M4 Air 调优笔记：[local-m4-air.md](docs/local-m4-air.md)、[decode 剖析](docs/local-m4-decode-profile.md)、[decode 统计](docs/local-m4-decode-census.md)、[MoE 接受率](docs/local-m4-acceptance-moe.md)
-- 发布说明：[1.0.1](docs/release-notes/1.0.1.md)、[1.0.0](docs/release-notes/1.0.0.md)，以及历史快照（[1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md)、[1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md)、[1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md)、[1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)）
+- 发布说明：[1.1.1](docs/release-notes/1.1.1.md)、[1.0.1](docs/release-notes/1.0.1.md)、[1.0.0](docs/release-notes/1.0.0.md)，以及历史快照（[1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md)、[1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md)、[1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md)、[1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)）
 - 完整实测记录与部署指南：[qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)（[splash-fast 说明](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md) · [方案 A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/plan-a-qat-splash.md)；文件名沿用旧名，内容已更新为 Unsloth 配置）
 - 引擎文档：[docs/README.md](docs/README.md)
 
@@ -220,7 +236,7 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 
 ## Models
 
-Splash-fast 1.0.1 继续使用上游的模型目录；日常方案 A 使用下表第一行的 Unsloth `UD-Q4_K_M`（见[快速开始](#-快速开始)），QAT 5.2-bit 已不再是默认。上游编排的其他可用模型如下：
+Splash-fast 1.1.1 继续使用上游的模型目录；日常方案 A 使用下表第一行的 Unsloth `UD-Q4_K_M`（见[快速开始](#-快速开始)），QAT 5.2-bit 已不再是默认。上游编排的其他可用模型如下：
 
 | Model | GGUF example | MLX example |
 | --- | --- | --- |

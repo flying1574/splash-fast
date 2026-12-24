@@ -8,13 +8,15 @@ Splash-fast 使用**自己的**发布版本号（`主.次.修订`，无 `v` 前�
 
 - 引擎行为只通过上游 Splash 提交/PR，或下表列出的小型项目修复来改变。
 - 本项目不代表上游背书；上游 Splash（`incoai/splash`）仍是正式项目。
-- 本项目发布使用独立版本号（`主.次.修订`），并在这里映射到上游基线；`-rc.N` 仅作预发布构建快照。`1.9.1-m4air.1-rc1/rc2` 是上游 1.9.1 候选构建标签，正式发布统一记为 **`1.0.1`**。
-- M4 Air 数据均来自同一台无风扇 MacBook Air M4 32GB，配置为 Qwen4-35B-A3B QAT 5.2-bit MLX + RadixArk DFlash2 + `nvfp4` KV + 128K 上下文 + 24 GiB 预算；完整方法和原始数据见 [实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)。
+- 本项目发布使用独立版本号（`主.次.修订`），并在这里映射到上游基线；`-rc.N` 仅作预发布构建快照。`1.9.1-m4air.1-rc1/rc2` 是上游 1.9.1 候选构建标签（正式发布为 **`1.0.1`**）；`1.1.0-rc.1` 是 **`1.1.1`** 的候选：本仓库里的 `1.1.0` tag 是上游 Splash 自己的 1.1.0（2026-09），所以正式版跳过这个号。
+- `1.1.1` 之前的数据用 Qwen4-35B-A3B QAT 5.2-bit MLX 测得；`1.1.1` 用 Unsloth UD-Q4_K_M GGUF（方案 A 当前模型）。
+- M4 Air 数据均来自同一台无风扇 MacBook Air M4 32GB，配置为 RadixArk DFlash2 + `nvfp4` KV + 128K 上下文 + 24 GiB 预算；完整方法和原始数据见 [实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)。
 
 ## 本仓库的发布版本
 
 | Splash-fast | 日期 | 上游 Splash 基线 | 包含的上游改动 | M4 Air 上测到的优化 |
 |---|---|---|---|---|
+| `1.1.1` | 2026-12-24 | Splash **1.9.1**（`4250b866`） | 引擎与 `1.0.1` 相同，加入 Splash-fast 的 ANE GDN Prefill（默认关闭；`SPLASH_ANE_GDN=1`、`SPLASH_ANE_GDN_PIPELINE=1`） | ANE 关：`--verify-rows all` 下输出与 `1.0.1` 逐位相同，内存规划相同，速度差异在热漂移内。ANE 开（Unsloth UD-Q4_K_M）：8K/32K 冷 TTFT P3 **−12.2% / −20.1%**，Decode 不变；常驻 KV 159,744 → 114,688 tokens |
 | `1.0.1` | 2026-12-22 | Splash **1.9.1**（`4250b866`） | 上游 1.9.1 原样；仅保留默认关闭的 M4 测量钩子（PR #1308 已移除） | 方案 A 相对 `1.0.0`：8K/32K/64K/128K 冷 TTFT 约 **−12.9% / −10.2% / −8.9% / −7.2%**；相对官方 1.9.1 的 128K 三轮同热态：冷 TTFT 400.38 vs 410.69 s、冷 Decode 35.3 vs 36.3 tok/s、接受率 0.369 vs 0.363，无独立增益。缓存格式 v3，旧 v2 缓存需重建 |
 | `1.0.0` | 2026-12-21 | Splash **1.8.2**（`dc47951c`） | [PR #1233](https://github.com/incoai/splash/pull/1233)；[PR #1307](https://github.com/incoai/splash/pull/1307)、[#1245](https://github.com/incoai/splash/pull/1245)、[#1246](https://github.com/incoai/splash/pull/1246)、[#1200](https://github.com/incoai/splash/pull/1200)、[#1257](https://github.com/incoai/splash/pull/1257)、[#1224](https://github.com/incoai/splash/pull/1224)、[#1269](https://github.com/incoai/splash/pull/1269)、[#1215](https://github.com/incoai/splash/pull/1215) 子集；`ExpertStore` 64 槽暂存上限（`ceb56d0e`）、[PR #1308](https://github.com/incoai/splash/pull/1308)、内联 `BufferList`（`c9ada268`）；[PR #1333](https://github.com/incoai/splash/pull/1333) QSA 切片 | 相对官方 Splash 1.8.2 的累计收益：#1233 让冷 TTFT −5.2%（32K）/−5.9%（64K）；PR 集合再让冷 TTFT −5.6%（8K）/−4.6%（32K）/−2.2%（64K），Decode 验证周期均值 −4.18%；Decode 集合让验证周期 −3.01%（同热态 −7.26%），专家 SSD 读次 −33.9%；#1333 让 QSA block-indexer 内核 −21% 至 −24%，折算冷 TTFT −0.4% 至 −1.1%。这是首个独立版本，引擎代码与旧 fork 快照 `1.8.2-m4air.4` 相同。 |
 
