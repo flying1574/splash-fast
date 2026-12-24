@@ -856,6 +856,19 @@ std::string runtimeStatusJson(const StatusStart &start, const StatusSample &samp
     }
     w.key("ane_ffn");
     writeAneFfn(w, sample.aneFfn, executorTelemetry.aneFfnReruns);
+    // The GDN input projections on the Neural Engine (SPLASH_ANE_GDN=1).
+    w.key("ane_gdn");
+    w.object([&] {
+      const model::ModelTelemetry::AneProjectionTelemetry &projection = executorTelemetry.aneProjection;
+      w.field("state", !projection.enabled ? "off" : projection.stopped ? "stopped" : "on")
+          .field("pipelined", projection.pipelined)
+          .field("reason", projection.reason)
+          .field("commands", projection.commands)
+          .field("evaluations", projection.evaluations)
+          .field("pipelined_commands", projection.pipelinedCommands)
+          .field("ane_ms", projection.milliseconds)
+          .field("reruns", executorTelemetry.aneProjectionReruns);
+    });
     w.key("kv");
     writeKv(w, core.resources);
     w.key("state");

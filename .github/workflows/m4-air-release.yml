@@ -50,6 +50,7 @@ jobs:
               build/engine-tests/paged-attention-plan \
               build/engine-tests/gdn-metal \
               build/engine-tests/target-sampling \
+              build/engine-tests/ane-projection \
               build/engine-tests/production-and-test.metallib
             ./build/engine-tests/model-execution-plans
             ./build/engine-tests/ssd-readers
@@ -105,6 +106,8 @@ jobs:
             build/engine-tests/paged-attention-plan \
             build/engine-tests/gdn-metal \
             build/engine-tests/target-sampling \
+            build/engine-tests/ane-projection \
+            build/splash.metallib \
             build/engine-tests/production-and-test.metallib
           prerelease=""
           case "${VERSION}" in *-rc.*|*-rc*) prerelease="--prerelease" ;; esac

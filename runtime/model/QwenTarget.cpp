@@ -5,6 +5,7 @@
 #include "model/Qwen3_8.hpp"
 #include "model/WeightStore.hpp"
 #include "ops/AneFfn.hpp"
+#include "ops/AneProjection.hpp"
 #include "ops/Embedding.hpp"
 #include "ops/LogitFinish.hpp"
 #include "ops/Normalization.hpp"
@@ -306,6 +307,19 @@ void QwenTarget::addReadRows(const PrefillStep &step, const metal::MetalBuffer &
                       1, width);
 }
 
+bool QwenTarget::anePipelines() const noexcept { return aneProjection_ && aneProjection_->pipelined(); }
+
+bool QwenTarget::aneTakesChunk(uint32_t rows) noexcept { return ops::AneProjection::takesChunk(rows); }
+
+void QwenTarget::aneSubmit(metal::CommandGraph &graph, uint32_t layer, const metal::MetalBuffer &normalized,
+                           uint32_t rows) const {
+  aneProjection_->submit(graph, layer, normalized, rows);
+}
+
+void QwenTarget::aneCollect(metal::CommandGraph &graph, const metal::MetalBuffer &output) const {
+  aneProjection_->collect(graph, output);
+}
+
 // The mixer reads the normalized rows as its input projection's plan takes
 // them (`normalized`, which the norm wrote), and its output projection reads
 // the hidden rows as the decode GDN or the attention gate wrote them for its
@@ -316,11 +330,23 @@ void QwenTarget::addPrefillMixer(PrefillStep &step, const QwenGdnWeights &mixer,
                                  BlockOutput output) const {
   const QwenTargetPrefillBuffers &b = step.buffers;
   const ops::Linear &linear = this->linear(step);
-  const uint32_t layer = step.gdnLayer++;
-  linear.add(step.graph,
-             {.input = b.normalized, .output = b.gdnPacked, .scratch = b.linearScratch,
-              .prepared = std::move(normalized)},
-             mixer.inputProjection, linear.plan(mixer.inputProjection, step.rows));
+  const uint32_t layer = step.gdnLayer;
+  // A prompt chunk's input projection runs on the Neural Engine where the
+  // runtime set a split for the command (setAneProjection) and it takes the
+  // chunk's rows: it reads the plain normalized rows, which the mix wrote
+  // whatever table it also wrote. A pipelined layer collected the chunk's
+  // into gdnPacked already (addPrefillLayersPipelined).
+  if (step.gdnCollected) {
+    step.gdnCollected = false;
+  } else if (aneProjection_ && !step.decode && ops::AneProjection::takesChunk(step.rows)) {
+    aneProjection_->add(step.graph, layer, b.normalized, b.gdnPacked, step.rows);
+  } else {
+    linear.add(step.graph,
+               {.input = b.normalized, .output = b.gdnPacked, .scratch = b.linearScratch,
+                .prepared = std::move(normalized)},
+               mixer.inputProjection, linear.plan(mixer.inputProjection, step.rows));
+  }
+  ++step.gdnLayer;
   const ops::LinearPlan outputPlan = linear.plan(
       mixer.outputProjection, step.rows, output.residual ? ops::LinearEpilogue::Residual : ops::LinearEpilogue::None);
   ops::PreparedInput hidden;

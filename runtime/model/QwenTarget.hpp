@@ -27,6 +27,7 @@
 
 namespace splash::ops {
 class AneFfn;
+class AneProjection;
 } // namespace splash::ops
 
 namespace splash::kv {
@@ -570,6 +571,19 @@ public:
                                                                    const kv::PageStorage &kv, SpilledKvReads &spilled,
                                                                    QwenPrefillLayers layers,
                                                                    ops::AneFfn *aneFfn = nullptr) = 0;
+  // The Neural Engine's GDN input projections the prompt chunks of the next
+  // addPrefill run theirs through (ops::AneProjection), set by the runtime
+  // for a command they take and cleared after it; none runs them on the GPU.
+  void setAneProjection(ops::AneProjection *projection) noexcept { aneProjection_ = projection; }
+  // The split's parts the pipelined layer loop (addPrefillLayersPipelined)
+  // reads, defined beside AneProjection's header (QwenTarget.cpp) so that this
+  // one does not include it: whether the command's split pipelines, whether
+  // it takes a chunk of `rows`, and its submit and collect of one chunk.
+  [[nodiscard]] bool anePipelines() const noexcept;
+  [[nodiscard]] static bool aneTakesChunk(uint32_t rows) noexcept;
+  void aneSubmit(metal::CommandGraph &graph, uint32_t layer, const metal::MetalBuffer &normalized,
+                 uint32_t rows) const;
+  void aneCollect(metal::CommandGraph &graph, const metal::MetalBuffer &output) const;
   // Adds what only a state captured inside a prefill sequence's rows runs:
   // for a sequence of the first chunk from auxiliary state `auxiliaryIn`,
   // capturing after its first row into `captured`. That is Flash-Next's PLE
@@ -705,6 +719,10 @@ protected:
     ops::MoeBuffers ffn{};
     ops::AneFfn *aneFfn = nullptr;
     uint32_t gdnLayer = 0;
+    // Whether the Neural Engine's input projection of the step's next GDN
+    // mixer is in gdnPacked already, collected by a pipelined layer
+    // (addPrefillLayersPipelined), so that the mixer runs none (addPrefillMixer).
+    bool gdnCollected = false;
     uint32_t attentionLayer = 0;
     // The rows of the layer being added that something reads, ascending, when
     // not every row (planOutputRows): its state writes run on every row, its
@@ -761,6 +779,15 @@ protected:
   template <class Step, class Layers>
   [[nodiscard]] std::vector<metal::MetalBuffer> addPrefillLayers(std::span<Step> steps, const Layers &layers,
                                                                  QwenPrefillLayers range) const {
+    // A family that adds its GDN layers in two parts (addPrefillLayerHead,
+    // addPrefillLayerTail) pipelines their projections when it can.
+    if constexpr (requires(Step &step) {
+                    layers.addPrefillLayerHead(step, 0u);
+                    layers.addPrefillLayerTail(step, 0u);
+                  }) {
+      if (anePipelines() && pipelines(std::span<const Step>(steps), range))
+        return addPrefillLayersPipelined(steps, layers);
+    }
     if (!range.first)
       for (Step &step : steps) layers.addPrefillBegin(step);
     for (uint32_t index = 0; index < range.first; ++index)
@@ -793,6 +820,112 @@ protected:
     }
     std::vector<metal::MetalBuffer> outputs;
     if (range.end != geometry_.layers) return outputs;
+    outputs.reserve(steps.size());
+    for (Step &step : steps) {
+      requireLayerPartition(step.gdnLayer, step.attentionLayer);
+      outputs.push_back(layers.addPrefillEnd(step));
+    }
+    return outputs;
+  }
+  // Whether a prefill pipelines its GDN layers' input projections with the
+  // Neural Engine (stage P3): the whole command's layers, of two prompt
+  // chunks or more without a Dense FFN split, one or more of which the
+  // projections' split takes (AneProjection::takesChunk); the others run
+  // theirs on the GPU.
+  template <class Step>
+  [[nodiscard]] bool pipelines(std::span<const Step> steps, QwenPrefillLayers range) const {
+    if (range.first || range.end != geometry_.layers || steps.size() < 2) return false;
+    if (std::ranges::any_of(steps, [](const Step &step) { return step.decode || step.aneFfn; })) return false;
+    return std::ranges::any_of(steps, [](const Step &step) { return aneTakesChunk(step.rows); });
+  }
+  // A prefill's layers as addPrefillLayers adds them, but with each GDN
+  // layer's input projections on the Neural Engine pipelined over the steps
+  // whose chunks it takes (stage P3), so that the ANE projects one chunk while
+  // the GPU runs another's work. Of a GDN layer:
+  // - an ANE step's head (addPrefillLayerHead: its loop steps, PLE and mix,
+  //   into its normalized rows) runs before any step's tail, and its
+  //   projection is submitted (AneProjection::submit) once the ANE step
+  //   before it was collected; its tail (addPrefillLayerTail) runs once the
+  //   GPU collected its projection into gdnPacked, after submitting the next
+  //   ANE step's, so that chunk c + 1's projection runs beside chunk c's
+  //   mixer, FFN mix and routing;
+  // - the first ANE step's head and submission run beside the routed work of
+  //   the layer before: right after that step's own experts there combined
+  //   into its streams, before the other steps' experts;
+  // - a step whose chunk the split does not take runs its whole layer
+  //   (addPrefillLayer) in its place among the tails, its projection on the
+  //   GPU: its prepared table lies in the linear scratch the steps share,
+  //   which another head would overwrite between its head and its tail.
+  // The ANE holds one evaluation at a time, which the order keeps: each
+  // submission follows the collection before it, and a layer's evaluations
+  // are all collected before the next layer's first is submitted. The
+  // reordered work touches nothing another step's reordered work reads: an
+  // ANE step's head leaves only its own rows for its tail (its normalized
+  // rows, streams and injection weights, group tensors or carried scratch,
+  // each chunk's own) and writes the scratch the steps share (the mix's, the
+  // linear scratch) only for itself, which no step's experts read and every
+  // later head or tail rewrites before reading; a prefill of several chunks
+  // adds no block output in a mix (defersCombine), so no head reads the
+  // branch rows the experts write; gdnPacked, which overlays the experts'
+  // scratch, is collected into only after the experts of the layer before
+  // and after the tail before. Each step's experts follow the layer's one
+  // load, as in addPrefillLayers.
+  template <class Step, class Layers>
+  [[nodiscard]] std::vector<metal::MetalBuffer> addPrefillLayersPipelined(std::span<Step> steps,
+                                                                          const Layers &layers) const {
+    for (Step &step : steps) layers.addPrefillBegin(step);
+    std::vector<ops::MoeLoadPart> parts;
+    if (geometry_.ffnKind == QwenFfnKind::SparseMoe)
+      for (const Step &step : steps) parts.push_back({&step.ffn, &*step.moe});
+    std::vector<size_t> aneSteps;
+    for (size_t at = 0; at < steps.size(); ++at)
+      if (aneTakesChunk(steps[at].rows)) aneSteps.push_back(at);
+    const size_t first = aneSteps.front();
+    const auto submit = [&](Step &step) { aneSubmit(step.graph, step.gdnLayer, step.buffers.normalized, step.rows); };
+    // Whether the first ANE step's head of the layer ran, and its projection
+    // was submitted, beside the layer before's experts.
+    bool ahead = false;
+    for (uint32_t index = 0; index < geometry_.layers; ++index) {
+      const uint32_t attentionLayer = steps.front().attentionLayer;
+      if (layers.attends(index)) {
+        for (Step &step : steps) layers.addPrefillLayer(step, index);
+      } else {
+        // The heads' prepared layouts go unused: the ANE reads the plain rows.
+        for (const size_t at : aneSteps)
+          if (at != first || !ahead) static_cast<void>(layers.addPrefillLayerHead(steps[at], index));
+        if (!ahead) submit(steps[first]);
+        for (size_t at = 0, next = 1; at < steps.size(); ++at) {
+          if (!aneTakesChunk(steps[at].rows)) {
+            layers.addPrefillLayer(steps[at], index);
+            continue;
+          }
+          aneCollect(steps[at].graph, steps[at].buffers.gdnPacked);
+          steps[at].gdnCollected = true;
+          if (next < aneSteps.size()) submit(steps[aneSteps[next++]]);
+          layers.addPrefillLayerTail(steps[at], index);
+        }
+      }
+      ahead = false;
+      if (steps.front().attentionLayer != attentionLayer)
+        steps.front().spilled.layerEnd(steps.front().graph, attentionLayer);
+      const ops::BlockMoeWeights *ffn = layers.moe(index);
+      const bool streams = ffn && ffn->stream;
+      if (streams)
+        ffn->stream->addLoad(steps.front().graph, parts, ffn->streamBlock, [&] {
+          ops::MoE::addResident(steps.front().graph, steps.front().ffn, *ffn, *steps.front().moe);
+        });
+      const bool nextGdn = index + 1 < geometry_.layers && !layers.attends(index + 1);
+      for (size_t at = 0; at < steps.size(); ++at) {
+        if (streams && at) ops::MoE::addResident(steps[at].graph, steps[at].ffn, *ffn, *steps[at].moe);
+        layers.addPrefillExperts(steps[at], index);
+        if (at == first && nextGdn) {
+          static_cast<void>(layers.addPrefillLayerHead(steps[first], index + 1));
+          submit(steps[first]);
+          ahead = true;
+        }
+      }
+    }
+    std::vector<metal::MetalBuffer> outputs;
     outputs.reserve(steps.size());
     for (Step &step : steps) {
       requireLayerPartition(step.gdnLayer, step.attentionLayer);
@@ -947,6 +1080,7 @@ protected:
   QwenTargetGeometry geometry_;
   metal::MetalBackend &backend_;
   const ops::ExecutionPlans &operators_;
+  ops::AneProjection *aneProjection_ = nullptr;
 
 private:
   void requirePrefill(std::span<const QwenTargetPrefillChunk> chunks, const kv::PageStorage &kv,

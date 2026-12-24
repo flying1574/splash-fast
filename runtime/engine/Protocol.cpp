@@ -273,15 +273,15 @@ public:
   }
 
   bool words(uint32_t count, std::vector<uint32_t> &values) {
-    const uint64_t bytes = uint64_t{count} * sizeof(uint32_t);
-    if (bytes > remaining()) return false;
+    uint64_t bytes = 0;
+    if (!checkedMultiply(count, sizeof(uint32_t), bytes) ||
+        bytes > remaining()) {
+      return false;
+    }
     values.resize(count);
-    if constexpr (std::endian::native == std::endian::little) {
-      if (bytes) std::memcpy(values.data(), bytes_.data() + offset_, bytes);
-      offset_ += bytes;
-    } else {
-      for (uint32_t &value : values)
-        if (!u32(value)) return false;
+    for (uint32_t &value : values) {
+      if (!u32(value))
+        return false;
     }
     return true;
   }

@@ -12,6 +12,7 @@
 #include "model/RuntimeArenas.hpp"
 #include "model/WeightStore.hpp"
 #include "ops/AneFfnMeasurement.hpp"
+#include "ops/AneProjection.hpp"
 #include "ops/KvSlotFormat.hpp"
 
 #import <Foundation/Foundation.h>
@@ -25,6 +26,8 @@
 #include <optional>
 #include <span>
 #include <sstream>
+#include <cstdlib>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -1158,8 +1161,29 @@ RuntimeResources::create(const RuntimeResourcesConfig &config,
     }
     return {std::nullopt, std::move(status)};
   };
+  // The GDN input projections on the Neural Engine (SPLASH_ANE_GDN=1), which
+  // take the split's category of the plan: a Qwen4 target's FFN layers are a
+  // MoE's, which no Dense FFN split takes, so the category is theirs alone. The
+  // plan sets aside their surfaces and what the ANE's service holds beside
+  // them, outside Metal, before it sizes the KV.
+  uint64_t aneProjectionBytes = 0;
+  if (const char *wanted = std::getenv("SPLASH_ANE_GDN"); wanted && std::string_view(wanted) == "1") {
+    const std::vector<const ops::Projection *> projections = model::aneGdnProjections(loaded);
+    if (projections.empty())
+      logWarning("SPLASH_ANE_GDN=1: the target has no Qwen4 GDN layers; their input projections stay on the GPU.");
+    else if (const char *reason = ops::AneProjection::unsupported(projections))
+      logWarning("SPLASH_ANE_GDN=1: ", reason, "; the GDN input projections stay on the GPU.");
+    else if (const std::optional<std::string> why = ane::unavailable())
+      logWarning("SPLASH_ANE_GDN=1: ", *why, "; the GDN input projections stay on the GPU.");
+    else
+      aneProjectionBytes = ops::AneProjection::plannedBytes(projections.front()->inputSize,
+                                                            projections.front()->outputSize) +
+                           ops::AneProjection::kServiceBytes;
+  }
   // The plan with the staging the tier keeps.
-  const auto planMemory = [&](uint64_t aneFfnBytes) { return planWith(stateStagingBytes, aneFfnBytes); };
+  const auto planMemory = [&](uint64_t aneFfnBytes) {
+    return planWith(stateStagingBytes, aneFfnBytes + aneProjectionBytes);
+  };
 
   // The model's side of the split (startAneFfn).
   AneFfnModel splitModel;
@@ -1462,6 +1486,33 @@ RuntimeResources::create(const RuntimeResourcesConfig &config,
         std::move(aneFfn), config.kvFormat, config.buildId, config.cancelled, std::move(blockCache),
         std::move(historyStream), config.kvSpillAlways, config.verifyRows));
     result->adoptPersistentCache();
+    // The GDN input projections on the Neural Engine, whose memory the plan
+    // set aside (aneProjectionBytes): their program compiles and loads now,
+    // before the runtime that runs them is made. One that does not start
+    // leaves the GPU alone, and gives its memory to no one: the plan holds
+    // it all the same.
+    if (aneProjectionBytes) {
+      const std::vector<const ops::Projection *> projections = model::aneGdnProjections(result->model_);
+      try {
+        const auto started = AwakeClock::now();
+        result->aneProjection_ =
+            std::make_unique<ops::AneProjection>(*result->backend_, projections, config.cancelled);
+        // Stage P3: a command's chunks pipeline their projections with the GPU's
+        // work (QwenTarget::addPrefillLayersPipelined).
+        const char *pipeline = std::getenv("SPLASH_ANE_GDN_PIPELINE");
+        result->aneProjection_->setPipelined(pipeline && std::string_view(pipeline) == "1");
+        logLine("Neural Engine GDN input projections: ", result->aneProjection_->layers(), " layers, ",
+                result->aneProjection_->allocatedBytes() >> 20, " MiB of surfaces, program up in ", std::fixed,
+                std::setprecision(2), millisecondsSince(started) / 1000.0, " s (SPLASH_ANE_GDN=1",
+                result->aneProjection_->pipelined() ? ", pipelined: SPLASH_ANE_GDN_PIPELINE=1" : "", ").");
+      } catch (const ane::Interrupted &) {
+        throw;
+      } catch (const std::exception &error) {
+        result->aneProjection_.reset();
+        logWarning("SPLASH_ANE_GDN=1: the Neural Engine program did not start (", error.what(),
+                   "); the GDN input projections stay on the GPU.");
+      }
+    }
     return result;
   } catch (const RuntimeResourcesError &) {
     throw;
@@ -1618,8 +1669,9 @@ model::RuntimeContext RuntimeResources::modelContext() {
   // A start's measured step costs stay beside the split's calibrations.
   const std::string key =
       model::stepCostsKey(model_, *kvPages_, *stateStorage_, operators_, *backend_, cacheIdentity_.buildId);
-  return {*backend_, model_, *kvPages_, *stateStorage_, operators_, aneFfn_.get(), blockCache_.get(),
-          historyStream_.get(), verifyRows_, [key](uint32_t lanes) { return ane::recall(key + std::to_string(lanes)); },
+  return {*backend_, model_, *kvPages_, *stateStorage_, operators_, aneFfn_.get(), aneProjection_.get(),
+          blockCache_.get(), historyStream_.get(), verifyRows_,
+          [key](uint32_t lanes) { return ane::recall(key + std::to_string(lanes)); },
           [key](uint32_t lanes, std::string_view line) { ane::remember(key + std::to_string(lanes), line); },
           [key](uint32_t lanes) { ane::forget(key + std::to_string(lanes)); },
           memoryPlan_.breakdown().maximumBatchWidth, memoryPlan_.model().footprint.runtime.shardedSelection};
@@ -1697,7 +1749,10 @@ ActualMemoryReport RuntimeResources::actualMemoryReport(
     report.spilledKvTableBytes += staging.tableBytes;
   }
   report.stateStagingBytes = modelMemory.stateStagingBytes;
-  report.aneFfnBytes = aneFfn_ ? aneFfn_->allocatedBytes() : 0;
+  // The category is the Dense FFN split's or the GDN input projections',
+  // never both (a Qwen4 target's FFN is a MoE's), as the plan set it aside.
+  report.aneFfnBytes = (aneFfn_ ? aneFfn_->allocatedBytes() : 0) +
+                       (aneProjection_ ? aneProjection_->allocatedBytes() : 0);
   if (const auto table = streamedTableStats()) report.streamedTableBytes = table->cacheBytes;
   // Optional warmup may end with a rolled-back allocation and no subsequent
   // command. Refresh the current counts after that rollback; peaks stay intact.
