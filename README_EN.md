@@ -12,7 +12,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/flying1574/splash-fast/releases"><strong>Release 1.1.1</strong></a>
+  <a href="https://github.com/flying1574/splash-fast/releases"><strong>Release 1.1.2</strong></a>
   &nbsp;·&nbsp;
   <a href="#-benchmarks"><strong>Benchmarks</strong></a>
   &nbsp;·&nbsp;
@@ -33,8 +33,8 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/8K%20Decode-55.8%20tok%2Fs-06b6d4?style=flat-square" alt="8K Decode" />
-  <img src="https://img.shields.io/badge/8K%20Hot-54.2%20tok%2Fs-6366f1?style=flat-square" alt="8K Hot" />
+  <img src="https://img.shields.io/badge/8K%20Decode-55.2%20tok%2Fs-06b6d4?style=flat-square" alt="8K Decode" />
+  <img src="https://img.shields.io/badge/8K%20Hot-57.4%20tok%2Fs-6366f1?style=flat-square" alt="8K Hot" />
   <img src="https://img.shields.io/badge/Context-128K-3b82f6?style=flat-square" alt="Context" />
   <img src="https://img.shields.io/badge/Budget-24%20GiB-0f172a?style=flat-square" alt="Budget" />
   <img src="https://img.shields.io/badge/API-OpenAI%20Compatible-111827?style=flat-square" alt="OpenAI Compatible" />
@@ -56,9 +56,9 @@
 | :--- | :--- |
 | 🎯 **One clear target** | One machine: 32 GB fanless MacBook Air M4 (10-core GPU), 24 GiB engine budget, RadixArk DFlash2, NVFP4 KV, 128K context; the current default model is Unsloth UD-Q4_K_M, previously QAT 5.2-bit MLX |
 | 📏 **Same-machine A/B** | Every change set is tested in ABBA order (cold/hot), with kernel-level equivalence for long-context QSA and recorded acceptance, memory pressure and thermal state |
-| 🧯 **Upgrade note** | `1.0.x` / `1.1.1` (mapped to upstream Splash 1.9.1) use persistent cache format v3 (RoPE fix): the old 23–25 GB v2 cache is not reused and the first long session needs a rebuild. Moving from `1.0.1` to `1.1.1` needs no rebuild. Model weights, draft weights and KV format are unchanged |
+| 🧯 **Upgrade note** | `1.0.x` / `1.1.x` (mapped to upstream Splash 1.9.1 / 1.9.2) use persistent cache format v3 (RoPE fix): the old 23–25 GB v2 cache is not reused and the first long session needs a rebuild. Upstream 1.9.2 (`1.1.2`) empties every persistent cache once, so 1.1.1's cache is not reused either. Model weights, draft weights and KV format are unchanged |
 | 🔍 **Open results** | Raw TSVs, methods, negative experiments and the upstream 1.9.0 comparison are public in the [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) |
-| 🧩 **Traceable versions** | Current independent release `1.1.1` (mapped to upstream Splash 1.9.1; `1.0.1` stays as fallback); each release maps to its upstream base, included changes and measured results in [VERSIONS.md](VERSIONS.md) |
+| 🧩 **Traceable versions** | Current independent release `1.1.2` (mapped to upstream Splash 1.9.2; `1.1.1` / `1.0.1` stay as fallbacks); each release maps to its upstream base, included changes and measured results in [VERSIONS.md](VERSIONS.md) |
 
 ---
 
@@ -67,23 +67,33 @@
 
 Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. All data: RadixArk DFlash2, NVFP4 KV, 24 GiB budget, 512 output tokens, `temperature=0`. **Two models**: section 0 is the current default Unsloth UD-Q4_K_M; sections 1–3 and figures 1–4 are historical data measured with QAT 5.2-bit MLX before the model change. The two sets of numbers are not directly comparable.
 
-### 0. Current default: Unsloth UD-Q4_K_M (2026-12-23, measured on Splash-fast 1.0.1; with the ANE off, 1.1.1's outputs are bit-identical to 1.0.1)
+### 0. Current default: Unsloth UD-Q4_K_M + Splash-fast 1.1.2 (2026-12-27, 3 rounds)
 
-Model: the two `UD-Q4_K_M` shards of [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) (~35 GB). 8K/32K/64K use the default 128K context; the 128K input (131,651 tokens, over the 131,071-token input limit of a 128K context) uses 256K context. Three cold/hot rounds per size; TTFT, decode and acceptance are medians, prefill is the three-round mean:
+Model: the two `UD-Q4_K_M` shards of [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) (~35 GB). 8K/32K/64K use the default 128K context; the 128K input (131,651 tokens, over the 131,071-token input limit of a 128K context) uses 256K context. `1.1.2-rc.1` (same engine code as `1.1.2`) ran three cold/hot rounds per size; TTFT, decode and acceptance are medians, prefill is the three-round mean:
 
 | Input | Cold TTFT | Cold prefill | Cold decode | Cold acceptance | Hot TTFT | Hot decode |
 |---:|---:|---:|---:|---:|---:|---:|
-| 8K | 21.23 s | 390 tok/s | 55.8 tok/s | 0.556 | 0.10 s | 54.2 tok/s |
-| 32K | 107.11 s | 320 tok/s | 41.6 tok/s | 0.437 | 0.28 s | 41.9 tok/s |
-| 64K | 194.47 s | 341 tok/s | 49.6 tok/s | 0.568 | 0.20 s | 47.4 tok/s |
-| 128K | 394.89 s | 337 tok/s | 45.3 tok/s | 0.570 | 0.30 s | 35.1 tok/s |
+| 8K | 18.15 s | 459 tok/s | 55.2 tok/s | 0.574 | 0.11 s | 57.4 tok/s |
+| 32K | 76.48 s | 431 tok/s | 48.7 tok/s | 0.473 | 0.23 s | 49.5 tok/s |
+| 64K | 159.70 s | 409 tok/s | 49.8 tok/s | 0.577 | 0.20 s | 55.4 tok/s |
+| 128K | 358.37 s | 375 tok/s | 44.7 tok/s | 0.533 | 0.28 s | 44.8 tok/s |
 
-- Rounds vary widely: cold decode is 47.8–58.4 tok/s at 8K and 31.4–47.1 at 32K, mostly following DFlash2 acceptance, so a single median does not represent engine speed.
-- Memory: at 128K context, resident routed experts 9,292 / 10,240 (90.7%), PLE 10,986 MiB on SSD, ~877 MiB headroom; ~168 MiB after the 256K-context run; `system_pressure` normal throughout, swap ~418–426 MiB.
+- Variation: cold decode 8K 49.1–66.2, 32K 47.8–56.2, 64K 49.8–53.2, 128K 43.2–48.0 tok/s, mostly following DFlash2 acceptance.
+- Thermal state: 8K/32K stayed `nominal`, 64K crossed `nominal → fair`, and 128K was `fair` from the start; the historical 1.0.1 data was `fair` from 8K onward, so differences against 1.0.1 include thermal state.
+- Matched-thermal ABBA against `1.1.1` (8K/32K, order `1.1.1 → 1.1.2-rc.1 → 1.1.2-rc.1 → 1.1.1`, fresh cache per pass): symmetric mean cold TTFT **20.93 vs 21.66 s** at 8K and **91.95 vs 90.45 s** at 32K; prefill 400 vs 385 / 359 vs 365 tok/s. Differences stay inside fanless thermal drift and acceptance variation: **upstream 1.9.2 gives no measurable single-request speed gain on this M4 with BF16 prefill**; its value here is the upstream fixes/features while keeping the ANE. See the [benchmark repository section 3.11](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md).
+- Memory: resident routed experts **9,460 / 10,240** (92%) at 128K context and **9,407 / 10,240** (91%) at 256K context; PLE 10,986 MiB on SSD; request pressure ~14–18%, swap ~215 MiB, `system_pressure` normal.
+- ANE quick check on `1.1.2-rc.1` (one 8K cold request per mode): off 17.68 s → P1 16.42 s (−7.1%) → P3 14.51 s (−17.9%); P3 `/status` `ane_gdn` is `state: on`, `pipelined: true`, all commands pipelined, 0 reruns; off by default.
 - Tuning flags (same-session ABBA, no measurable gain, left at defaults): `--expert-file-cache on` (expert hit rate is already 99.7% with it off) and PR #1417's Hyper-Connection register tile (GPU time per cycle 70.47 → 70.92 ms). With streamed experts, the default `--verify-rows auto` does not repeat outputs run to run; compare two versions' outputs with `--verify-rows all`.
-- Speed and 4/4 functional smoke checks only; no full Coding / Agent quality regression. Raw TSVs: [benchmark repository results/](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/tree/main/results).
+- Speed and 4/4 functional smoke checks only; no full Coding / Agent quality regression. Raw TSVs: [benchmark repository results/](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/tree/main/results). Historical 1.0.1 three-round data stays in the [Plan A document](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/plan-a-qat-splash.md).
 
-### 0.1 Release `1.1.1`: ANE GDN prefill (2026-12-24, measured with Unsloth UD-Q4_K_M)
+### 0.1 Release `1.1.2`: upstream Splash 1.9.2 merged (2026-12-27)
+
+- Merges upstream Splash 1.9.2 (`9b9c018a`) into the `1.1.1` engine (the 1.0.1 engine + default-off ANE GDN prefill): Qwen4 and Muse Glimmer prefill/decode kernel changes, wider INT8 prefill weight conditions, memory for long requests/vision tower lent to streamed experts, faster Q6_K/Q3_K/NVFP4 decode on M3/M4, conversation resume and API updates; the ANE split forces the 1.9.2 single-pass prefill command so the P3 pipeline covers the whole command.
+- On this Mac, `--activations auto` still logs `bf16 throughout for this model on this GPU` (no INT8 prefill on M4).
+- Costs/changes: upstream 1.9.2 **empties every persistent cache once**, so the `1.1.1` cache is not reused; temperature-0 outputs are not guaranteed bit-identical to 1.9.1; `/status` `schema_version` 9; the first start can spend up to two minutes compiling GPU kernels.
+- Fallback: `1.1.1` (`SPLASH_PROFILE=m4air111`), `1.0.1` (`m4air101`), `1.0.0` (`m4air100`).
+
+### 0.2 Release `1.1.1`: ANE GDN prefill (2026-12-24, measured with Unsloth UD-Q4_K_M)
 
 `1.1.1` adds an optional Neural Engine prefill on top of the `1.0.1` engine: Qwen4's 30 GDN input projections (Q8_0) run on the ANE. It is off by default and turned on with environment variables:
 
@@ -130,7 +140,7 @@ Model: the two `UD-Q4_K_M` shards of [`unsloth/Qwen4-35B-A3B-GGUF`](https://hugg
 
 ## 🔍 Upstream comparison
 
-> **Version note: upstream never released 1.8.3.** The official Splash tags jump from **1.8.2** (2026-12-14, `dc47951c`) to **1.9.0** (2026-12-20, `5ec5eb71`), then **1.9.1** (`4250b866`). Current independent release **`1.1.1` maps to upstream Splash 1.9.1** (the `1.0.1` engine plus the default-off ANE GDN prefill); `1.0.1` is equivalent to official 1.9.1 in a 128K three-round matched-thermal Plan A test, and the prefill gain seen versus `1.0.0` comes from upstream 1.9.1. The table below is the historical `1.0.0` versus 1.9.0 comparison.
+> **Version note: upstream never released 1.8.3.** The official Splash tags jump from **1.8.2** (2026-12-14, `dc47951c`) to **1.9.0** (2026-12-20, `5ec5eb71`), then **1.9.1** (`4250b866`) and **1.9.2** (`9b9c018a`). Current independent release **`1.1.2` maps to upstream Splash 1.9.2** (the `1.1.1` 1.9.1 engine plus default-off ANE GDN prefill + upstream 1.9.2). Matched-thermal ABBA shows no stable difference between `1.1.2-rc.1` and `1.1.1` at 8K/32K (mean cold TTFT 20.93 vs 21.66 / 91.95 vs 90.45 s); there is no measurable 1.9.2 single-request speed gain on this Mac, and the single-arm three-round figures 18.15 / 76.48 / 159.70 / 358.37 s are mostly thermal-state effects (see above). `1.0.1` is equivalent to official 1.9.1 in a 128K three-round matched-thermal Plan A test, and the prefill gain seen versus `1.0.0` comes from upstream 1.9.1. The table below is the historical `1.0.0` versus 1.9.0 comparison.
 
 | Dimension | Upstream Splash 1.8.2 | Upstream Splash 1.9.0 | Splash-fast 1.0.0 |
 | :--- | :--- | :--- | :--- |
@@ -152,7 +162,7 @@ Model: the two `UD-Q4_K_M` shards of [`unsloth/Qwen4-35B-A3B-GGUF`](https://hugg
   <img src="assets/benchmarks/04_architecture.png" alt="Splash-fast 1.0.0 architecture and version origin" width="100%" />
 </p>
 
-The engine reads both MLX safetensors and GGUF weights: the current default is Unsloth UD-Q4_K_M GGUF (~35 GB), previously QAT 5.2-bit MLX (34.5 GiB); the RadixArk DFlash2 draft (753 MiB), NVFP4 KV, 128K context and 24 GiB budget are unchanged. Splash-fast changes only the engine path: QSA sparse attention, DFlash2 speculative decoding with target verification, M4 Metal kernels, SSD prefix cache and an OpenAI-compatible API. The 1.0.0 origin structure shown above still applies to 1.0.1's engine layer.
+The engine reads both MLX safetensors and GGUF weights: the current default is Unsloth UD-Q4_K_M GGUF (~35 GB), previously QAT 5.2-bit MLX (34.5 GiB); the RadixArk DFlash2 draft (753 MiB), NVFP4 KV, 128K context and 24 GiB budget are unchanged. Splash-fast changes only the engine path: QSA sparse attention, DFlash2 speculative decoding with target verification, M4 Metal kernels, SSD prefix cache and an OpenAI-compatible API. The 1.0.0 origin structure shown above still applies to 1.1.2's engine layer.
 
 ---
 
@@ -161,7 +171,7 @@ The engine reads both MLX safetensors and GGUF weights: the current default is U
 ### 1. Download, verify and extract
 
 ```bash
-VERSION=1.1.1
+VERSION=1.1.2
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz"
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz.sha256"
 test "$(tr -d '[:space:]' < "splash-${VERSION}-arm64-macos26.tar.gz.sha256")" = "$(shasum -a 256 "splash-${VERSION}-arm64-macos26.tar.gz" | awk '{print $1}')"
@@ -205,12 +215,12 @@ The OpenAI-compatible API is then at `http://127.0.0.1:18800/v1` (model `qwen4`)
 
 Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not upstream Splash's version numbers.
 
-- Current release: **`1.1.1`** (independent version, mapped to upstream Splash 1.9.1; `main`, with `1.0.1` as fallback)
-  - Archive: `splash-1.1.1-arm64-macos26.tar.gz` (no model weights)
-  - Release: [Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.1](https://github.com/flying1574/splash-fast/releases/tag/1.1.1)
+- Current release: **`1.1.2`** (independent version, mapped to upstream Splash 1.9.2; `main`, with `1.1.1` / `1.0.1` as fallbacks)
+  - Archive: `splash-1.1.2-arm64-macos26.tar.gz` (no model weights)
+  - Release: [Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.2](https://github.com/flying1574/splash-fast/releases/tag/1.1.2)
   - Archives are built and published by the `Splash-fast release` workflow (`.github/workflows/m4-air-release.yml`) from the tagged commit.
 - Full map: [VERSIONS.md](VERSIONS.md) · [简体中文](VERSIONS.zh-CN.md) — our version ↔ upstream Splash base ↔ included PRs/fixes ↔ measured optimizations, plus the legacy `1.8.2-m4air.1`–`.4` lineage.
-- Fallback: `1.0.1` and `1.0.0` are standalone archives; there is no automatic downgrade.
+- Fallback: `1.1.1`, `1.0.1` and `1.0.0` are standalone archives; there is no automatic downgrade.
 
 ---
 
@@ -228,7 +238,7 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 
 - Version map: [VERSIONS.md](VERSIONS.md) · [简体中文](VERSIONS.zh-CN.md)
 - M4 Air tuning notes: [local-m4-air.md](docs/local-m4-air.md), [decode profile](docs/local-m4-decode-profile.md), [decode census](docs/local-m4-decode-census.md), [MoE acceptance](docs/local-m4-acceptance-moe.md)
-- Release notes: [1.1.1](docs/release-notes/1.1.1.md), [1.0.1](docs/release-notes/1.0.1.md), [1.0.0](docs/release-notes/1.0.0.md), and historical snapshots ([1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md))
+- Release notes: [1.1.2](docs/release-notes/1.1.2.md), [1.1.1](docs/release-notes/1.1.1.md), [1.0.1](docs/release-notes/1.0.1.md), [1.0.0](docs/release-notes/1.0.0.md), and historical snapshots ([1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md))
 - Full benchmark story and deployment guide: [qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) ([splash-fast notes](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md) · [Plan A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/plan-a-qat-splash.md); the file keeps its old name, its content now covers the Unsloth configuration)
 - Engine documentation: [docs/README.md](docs/README.md)
 
@@ -236,6 +246,6 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 
 ## 📄 Origin and license
 
-The engine source comes from upstream [Splash](https://github.com/incoai/splash) 1.9.1 (Apache-2.0), including the upstream PRs/fixes listed in [VERSIONS.md](VERSIONS.md) and default-off M4 measurement hooks; the original engine documentation is under `docs/`. This is an independently maintained repository and is not endorsed by upstream.
+The engine source comes from upstream [Splash](https://github.com/incoai/splash) 1.9.2 (Apache-2.0), including the upstream PRs/fixes listed in [VERSIONS.md](VERSIONS.md) and default-off M4 measurement hooks; the original engine documentation is under `docs/`. This is an independently maintained repository and is not endorsed by upstream.
 
 See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). Model and draft weights keep their own licenses.
