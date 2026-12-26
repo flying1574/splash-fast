@@ -1,0 +1,16 @@
+name: Runner probe 1226
+on:
+  push:
+    branches: [ci/probe-runner-1226]
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [macos-26-intel, macos-15, macos-14]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 8
+    steps:
+      - name: info
+        run: |
+          uname -m; sw_vers; xcodebuild -version || true; xcrun --show-sdk-path || true
