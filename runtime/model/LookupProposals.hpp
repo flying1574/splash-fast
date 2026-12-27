@@ -1,3 +1,4 @@
+// Modified by Sparrow (https://github.com/YanTianlong-01/sparrow) for 16GB Apple Silicon optimization.
 #pragma once
 
 // Prompt lookup: what followed an earlier occurrence of a request's latest tokens is proposed beside the draft's.
@@ -28,7 +29,7 @@ public:
 
   LookupIndex();
 
-  void append(std::span<const uint32_t> tokens);
+  void append(std::span<const uint32_t> tokens, bool trackCopy = false);
   [[nodiscard]] std::span<const uint32_t> tokens() const noexcept { return tokens_; }
   [[nodiscard]] Match match() const noexcept { return match_; }
   // Up to `count` tokens that followed the match's occurrence; empty without a match.
@@ -60,6 +61,53 @@ private:
   std::vector<Edge> table_;
   size_t occupied_ = 0;
   Match match_;
+
+  // Sparrow (PM1, inspired by 0xbyt4/permalloy src/copy.zig):
+  // Change-tracking copy cursor that bridges local edits and learns repeated substitutions.
+  struct CopyChange final {
+    std::array<uint32_t, 8> oldTokens{};
+    uint32_t oldLen = 0;
+    std::array<uint32_t, 16> newTokens{};
+    uint32_t newLen = 0;
+    uint32_t made = 0;
+    uint32_t kept = 0;
+    [[nodiscard]] bool holds() const noexcept { return oldLen > 0 && made > kept; }
+  };
+  struct CopyTrack final {
+    static constexpr uint32_t kWindow = 64;
+    static constexpr uint32_t kSure = 3;
+    static constexpr uint32_t kGuessSpan = 4;
+    static constexpr uint32_t kMaxDraft = 64;
+
+    uint32_t from = 0;
+    uint32_t run = 0;
+    uint32_t since = 0;
+    uint32_t upto = 0;
+    bool hasBroke = false;
+    uint32_t broke = 0;
+    uint32_t back = 0;
+    uint32_t behind = 0;
+    std::array<CopyChange, 8> changes{};
+    bool hasOpen = false;
+    uint32_t openIdx = 0;
+    uint32_t openPos = 0;
+
+    std::array<uint32_t, kMaxDraft> draftOut{};
+    uint32_t draftLen = 0;
+    bool active = false;
+
+    void reset() noexcept { *this = CopyTrack{}; }
+    [[nodiscard]] bool hasAt(std::span<const uint32_t> ids, uint32_t pos, const uint32_t *pat,
+                             uint32_t patLen) const noexcept;
+    [[nodiscard]] const CopyChange *changeAt(std::span<const uint32_t> ids, uint32_t pos) const noexcept;
+    void closeChange(uint32_t k) noexcept;
+    void keepChange(std::span<const uint32_t> ids, uint32_t oldLen, uint32_t began, uint32_t newLen) noexcept;
+    void bridge(std::span<const uint32_t> ids, uint32_t idx, uint32_t level) noexcept;
+    void takeToken(std::span<const uint32_t> ids, uint32_t idx, uint32_t level) noexcept;
+    uint32_t fillDraft(std::span<const uint32_t> ids, uint32_t startFrom, uint32_t maxLen) noexcept;
+    void update(std::span<const uint32_t> ids, Match trieMatch, uint32_t level) noexcept;
+  };
+  CopyTrack track_;
 };
 
 // How a lookup token compares with the draft's candidates at its depth.

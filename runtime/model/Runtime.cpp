@@ -1448,7 +1448,7 @@ struct Runtime::Impl {
     if (entry.pendingToken) entry.tokens.push_back(*entry.pendingToken);
     entry.tokens.insert(entry.tokens.end(), tokens.begin(), tokens.end() - 1);
     entry.pendingToken = tokens.back();
-    entry.lookup.append(tokens);
+    entry.lookup.append(tokens, true);
   }
 
   // Indexes the request's tokens through `end` while the GPU runs that chunk; a chunk run again adds nothing.
