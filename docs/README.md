@@ -10,7 +10,7 @@ Project-specific notes:
 - [Decode profile](local-m4-decode-profile.md)
 - [Decode census](local-m4-decode-census.md)
 - [MoE acceptance notes](local-m4-acceptance-moe.md)
-- [Release notes 1.0.0](release-notes/1.0.0.md)
+- [Release notes 1.1.3](release-notes/1.1.3.md) · [1.1.2](release-notes/1.1.2.md) · [1.1.1](release-notes/1.1.1.md) · [1.0.1](release-notes/1.0.1.md) · [1.0.0](release-notes/1.0.0.md)
 - Legacy snapshots: [1.8.2-m4air.4](release-notes/1.8.2-m4air.4.md)
 
 - [Server](server.md): building and running Splash, its server's options, where

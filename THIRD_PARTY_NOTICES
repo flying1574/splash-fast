@@ -492,3 +492,48 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
 STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
 IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
+
+--
+
+YanTianlong-01/sparrow (https://github.com/YanTianlong-01/sparrow)
+
+Sparrow is Copyright 2026 YanTianlong-01 and licensed under the Apache
+License, Version 2.0 (LICENSE). The PM1 change-tracking copy drafting in
+runtime/model/LookupProposals.hpp, runtime/model/LookupProposals.cpp and its
+activation in runtime/model/Runtime.cpp are adapted from Sparrow's PM1
+implementation (commit cd3529e4c76e7dc6d6cdb191a5f2eafc1716efd0), itself
+derived from Splash. Sparrow lists these major changes on top of Splash 1.9.2:
+thin-KV NVMe spilling (H1), prefill-scratch to expert-cache borrowing (B3),
+spill-reserve reclamation (B2), cache-aware MoE decode routing, change-tracking
+copy drafting (PM1), optional decode-only MoE Top-K pruning (PM3), SSD
+streaming concurrency/read-ahead tuning, and its web control/chat panel. This
+repository adopts only PM1 from Sparrow.
+
+0xbyt4/permalloy (https://github.com/0xbyt4/permalloy)
+
+Sparrow's PM1 copy drafting was inspired by permalloy's src/copy.zig
+change-tracking and substitution-learning copy drafting (and PM3 by
+PERMALLOY_LAYER_PICKS, not included here).
+
+MIT License
+
+Copyright (c) 2026 David Dalcu
+Copyright (c) 2026 0xbyt4 and the permalloy contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

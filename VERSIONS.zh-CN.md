@@ -6,7 +6,7 @@ Splash-fast 使用**自己的**发布版本号（`主.次.修订`，无 `v` 前�
 
 规则：
 
-- 引擎行为只通过上游 Splash 提交/PR，或下表列出的小型项目修复来改变。
+- 引擎行为只通过上游 Splash 提交/PR，或下表列出的项目专属改动/参考实现来改变；`1.1.3` 从 Sparrow 移植的 PM1 Copy Drafting 见下表与“各改动详情”。
 - 本项目不代表上游背书；上游 Splash（`incoai/splash`）仍是正式项目。
 - 本项目发布使用独立版本号（`主.次.修订`），并在这里映射到上游基线；`-rc.N` 仅作预发布构建快照。`1.9.1-m4air.1-rc1/rc2` 是上游 1.9.1 候选构建标签（正式发布为 **`1.0.1`**）；`1.1.0-rc.1` 是 **`1.1.1`** 的候选：本仓库里的 `1.1.0` tag 是上游 Splash 自己的 1.1.0（2026-09），所以正式版跳过这个号；`1.1.2-rc.1` 是 **`1.1.2`** 的候选。
 - `1.1.1` 之前的数据用 Qwen4-35B-A3B QAT 5.2-bit MLX 测得；`1.1.1` 起用 Unsloth UD-Q4_K_M GGUF（方案 A 当前模型）。
@@ -16,6 +16,7 @@ Splash-fast 使用**自己的**发布版本号（`主.次.修订`，无 `v` 前�
 
 | Splash-fast | 日期 | 上游 Splash 基线 | 包含的上游改动 | M4 Air 上测到的优化 |
 |---|---|---|---|---|
+| `1.1.3` | 2026-12-27 | Splash **1.9.2**（`9b9c018a`，同 `1.1.2`） | 无新增上游改动；项目专属：从 [Sparrow](https://github.com/YanTianlong-01/sparrow)（`cd3529e4`）移植 **PM1 Change-Tracking Copy-Drafting**（`SPLASH_COPY_TRACK=0/1/2`，默认 2；`LookupProposals` + `Runtime.cpp`） | 高复制编码任务（纯重命名，2980 字符）6 遍 ABBA：Decode `SPLASH_COPY_TRACK=0` 均值 **91.37** → `2` **107.80 tok/s（+18.0%，中位数 +14.7%）**，接受率 **77.3% → 85.7%**，6/6 最终输出一致；较早 4 遍同类任务 +20.7%、4/4 一致；通用 8K 单轮无回退（56.6→56.9 / 60.5→61.5 tok/s）。不改变缓存/KV/权重格式 |
 | `1.1.2` | 2026-12-27 | Splash **1.9.2**（`9b9c018a`） | 上游 1.9.2 合并进 `1.1.1` 引擎（保留默认关闭的 ANE GDN Prefill；ANE split 适配 1.9.2 单遍 prefill 命令） | **同热态 ABBA 与 `1.1.1` 无稳定差异**（8K/32K 冷 TTFT 对称均值 20.93 vs 21.66 / 91.95 vs 90.45 s；差异在热漂移/接受率波动内）：本机 BF16 Prefill 下上游 1.9.2 **没有可测的单请求提速**。单臂三轮（8K/32K 在 `nominal` 热态）：8K/32K/64K/128K 冷 TTFT 18.15 / 76.48 / 159.70 / 358.37 s、冷 Decode 55.2 / 48.7 / 49.8 / 44.7 tok/s、冷接受率 0.574 / 0.473 / 0.577 / 0.533。ANE P3 8K 冷 TTFT 17.68 → 14.51 s（命令全部流水线、0 次重算）。上游 1.9.2 首次会清空持久缓存；`--activations auto` 在本机仍为 BF16 Prefill。原始数据见[实测仓库第 3.11 节](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md) |
 | `1.1.1` | 2026-12-24 | Splash **1.9.1**（`4250b866`） | 引擎与 `1.0.1` 相同，加入 Splash-fast 的 ANE GDN Prefill（默认关闭；`SPLASH_ANE_GDN=1`、`SPLASH_ANE_GDN_PIPELINE=1`） | ANE 关：`--verify-rows all` 下输出与 `1.0.1` 逐位相同，内存规划相同，速度差异在热漂移内。ANE 开（Unsloth UD-Q4_K_M）：8K/32K 冷 TTFT P3 **−12.2% / −20.1%**，Decode 不变；常驻 KV 159,744 → 114,688 tokens |
 | `1.0.1` | 2026-12-22 | Splash **1.9.1**（`4250b866`） | 上游 1.9.1 原样；仅保留默认关闭的 M4 测量钩子（PR #1308 已移除） | 方案 A 相对 `1.0.0`：8K/32K/64K/128K 冷 TTFT 约 **−12.9% / −10.2% / −8.9% / −7.2%**；相对官方 1.9.1 的 128K 三轮同热态：冷 TTFT 400.38 vs 410.69 s、冷 Decode 35.3 vs 36.3 tok/s、接受率 0.369 vs 0.363，无独立增益。缓存格式 v3，旧 v2 缓存需重建 |
@@ -39,6 +40,7 @@ Splash-fast 使用**自己的**发布版本号（`主.次.修订`，无 `v` 前�
 
 ## 各改动详情
 
+- **PM1 Copy Drafting（`1.1.3`，来自 Sparrow）** — 参考 [YanTianlong-01/sparrow](https://github.com/YanTianlong-01/sparrow)（Apache-2.0）的 PM1：在 `LookupIndex` 上增加 CopyTrack，跨 64-token 窗口桥接局部编辑并学习重复替换（`old → new`）；`SPLASH_COPY_TRACK=0` 原版 lookup、`1` 仅编辑桥接、`2` 编辑桥接+替换学习（默认 2）。移植位置：`runtime/model/LookupProposals.hpp`、`runtime/model/LookupProposals.cpp`、`runtime/model/Runtime.cpp`。Sparrow 的 PM1 受 [0xbyt4/permalloy](https://github.com/0xbyt4/permalloy)（MIT，`src/copy.zig`）启发。仅采用 PM1：H1 Thin-KV、B3 Prefill↔Decode 内存借用、Cache-Aware MoE Routing（`SPLASH_CACHE_DELTA`）、H2 Persistent Cold Sessions、PM3 Top-K 均未合入。
 - **PR #1233** — Qwen4 QSA 稀疏 Prefill 的 per-part block list；输出变化仅限 BF16 舍入顺序。
 - **内核 / Decode PR 集** — #1307（稀疏注意力 block 基址指针、NVFP4 展开、GQA 步进）、#1245（单 split 注意力 reduce 快路径）、#1246（GDN prefill scan 每 lane 两状态行）、#1200（greedy argmax `float4` 向量化）、#1257（Prefill PLE `pread` 移出主循环）、#1224（Prefill 阶段复用 target 临时显存给 draft context）、#1269（SSD reader 8 块批量领取）、#1215 子集（打包 token 索引 `uint32`、并行重建索引、减少扫描）。
 - **Decode 集** — `ExpertStore` 暂存上限 256 → 64 槽并加 `retireAhead()`（释放约 495 MiB 给常驻路由专家，9,153 → 9,417 / 10,240）；PR #1308 为 DFlash2 草稿 LM head 等小 M 投影实例化融合 `_f32` GGUF Decode 内核；`c9ada268` 内联绑定 `BufferList`，去掉每层 dispatch 的堆分配。

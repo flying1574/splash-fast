@@ -1,4 +1,5 @@
-// Modified by Sparrow (https://github.com/YanTianlong-01/sparrow) for 16GB Apple Silicon optimization.
+// Adapted from Sparrow (https://github.com/YanTianlong-01/sparrow), Apache-2.0.
+// PM1 change-tracking copy drafting, inspired by 0xbyt4/permalloy src/copy.zig (MIT).
 #include "model/LookupProposals.hpp"
 
 #include <algorithm>
