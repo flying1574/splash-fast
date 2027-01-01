@@ -12,7 +12,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/flying1574/splash-fast/releases"><strong>Release 1.1.4</strong></a>
+  <a href="https://github.com/flying1574/splash-fast/releases"><strong>Release 1.1.5</strong></a>
   &nbsp;·&nbsp;
   <a href="#-benchmarks"><strong>Benchmarks</strong></a>
   &nbsp;·&nbsp;
@@ -56,9 +56,9 @@
 | :--- | :--- |
 | 🎯 **One clear target** | One machine: 32 GB fanless MacBook Air M4 (10-core GPU), 24 GiB engine budget, RadixArk DFlash2, NVFP4 KV, 128K context; the current default model is Unsloth UD-Q4_K_XL, previously QAT 5.2-bit MLX |
 | 📏 **Same-machine A/B** | Every change set is tested in ABBA order (cold/hot), with kernel-level equivalence for long-context QSA and recorded acceptance, memory pressure and thermal state |
-| 🧯 **Upgrade note** | `1.0.x` / `1.1.x` (mapped to upstream Splash 1.9.1 / 1.9.2) use persistent cache format v3 (RoPE fix): the old 23–25 GB v2 cache is not reused and the first long session needs a rebuild. Upstream 1.9.2 (`1.1.2`) empties every persistent cache once, so 1.1.1's cache is not reused either. `1.1.3` adds PM1 copy drafting on top of `1.1.2` without changing the cache format; `1.1.4` merges upstream Splash 1.9.3 (Glimmer/Pixtral support, Qwen GDN FP32 alignment, expert prefetch, encrypted SSD cache), so the persistent cache is rebuilt once; model weights, draft weights and KV format are unchanged |
+| 🧯 **Upgrade note** | `1.0.x` / `1.1.x` (mapped to upstream Splash 1.9.1 / 1.9.2) use persistent cache format v3 (RoPE fix): the old 23–25 GB v2 cache is not reused and the first long session needs a rebuild. Upstream 1.9.2 (`1.1.2`) empties every persistent cache once, so 1.1.1's cache is not reused either. `1.1.3` adds PM1 copy drafting on top of `1.1.2` without changing the cache format; `1.1.4` merges upstream Splash 1.9.3 (Glimmer/Pixtral support, Qwen GDN FP32 alignment, expert prefetch, encrypted SSD cache), so the persistent cache is rebuilt once; model weights, draft weights and KV format are unchanged; `1.1.5` adds upstream PR #1633 (Streamed MoE Chained Execution) on top of `1.1.4`, with no cache/weight/KV format change |
 | 🔍 **Open results** | Raw TSVs, methods, negative experiments and the upstream 1.9.0 comparison are public in the [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) |
-| 🧩 **Traceable versions** | Current independent release `1.1.4` (based on `1.1.3` / upstream Splash 1.9.3, keeping PM1 copy drafting and default-off ANE GDN prefill; `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` stay as fallbacks); each release maps to its upstream base, included changes and measured results in [VERSIONS.md](VERSIONS.md) |
+| 🧩 **Traceable versions** | Current independent release `1.1.5` (based on `1.1.4` / upstream Splash 1.9.3 + PR #1633, keeping PM1 copy drafting, M4 Air tuning and default-off ANE GDN prefill; `1.1.4` / `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` stay as fallbacks); each release maps to its upstream base, included changes and measured results in [VERSIONS.md](VERSIONS.md) |
 
 ---
 
@@ -67,9 +67,19 @@
 
 Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. All data: RadixArk DFlash2, NVFP4 KV, 24 GiB budget, 512 output tokens, `temperature=0`. **Two models**: section 0 is the current default Unsloth UD-Q4_K_XL; sections 1–3 and figures 1–4 are historical data measured with QAT 5.2-bit MLX before the model change. The two sets of numbers are not directly comparable.
 
-### 0.0 Current default: Splash-fast 1.1.4 — upstream Splash 1.9.3 + PM1 (2027-01-01)
+### 0.0 Current default: Splash-fast 1.1.5 — 1.1.4 + PR #1633 Chained MoE (2027-01-01)
 
-`1.1.4` fully merges upstream Splash 1.9.3 (`0f6074d4`, 21 commits), keeping `1.1.3`'s PM1 copy drafting, M4 Air tuning and default-off ANE GDN prefill. 1.9.3 brings Qwen GDN normalization/decay FP32 alignment, expert prefetch and streamed-expert retention, ANE FFN startup fixes, strict JSON Schema/tool-call fixes, Muse Glimmer 1.5 fixes and Mistral 5 Nano / Pixtral vision support. The persistent cache format changes and is encrypted, so the first start rebuilds it; greedy outputs may differ because of the GDN numeric changes.
+`1.1.5` adds upstream [PR #1633](https://github.com/incoai/splash/pull/1633) on top of `1.1.4` (full upstream Splash 1.9.3 merge, PM1 copy drafting, M4 Air tuning, default-off ANE GDN prefill, Glimmer/Pixtral support): Streamed MoE Chained Execution is now used for `MOE_TILES_ALL`, `MOE_TILES_RESIDENT`, and `MOE_TILES_LOADED`. The `1.1.4` notes on persistent-cache rebuild, Glimmer/Pixtral and GDN FP32 alignment still apply; `1.1.5` changes no cache, weight or KV format.
+
+On-machine ABBA (1.1.4 vs 1.1.5; 8K/32K/64K, one cold/hot round each, 512 output tokens, `temperature=0`, 128K/24G/nvfp4/RadixArk DFlash2, ANE off, fresh server/cache per pass):
+
+| Input | Cold decode 1.1.4 → 1.1.5 | Cold change | Hot decode 1.1.4 → 1.1.5 | Hot change |
+|---:|---:|---:|---:|---:|
+| 8K | 42.20 → 50.50 tok/s | **+19.7%** | 52.35 → 55.70 tok/s | +6.4% |
+| 32K | 43.40 → 47.10 tok/s | **+8.5%** | 44.85 → 38.40 tok/s | −14.4% |
+| 64K | 47.50 → 50.30 tok/s | **+5.9%** | 39.40 → 48.90 tok/s | +24.1% |
+
+Cold TTFT: 8K 20.13 → 20.39 s, 32K 82.03 → 84.77 s, 64K 169.43 → 176.62 s (inside thermal drift; needs a rerun); `--verify-rows all` output was identical to 1.1.4. Details: [benchmark repository section 3.15](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md).
 
 The `1.1.3` PM1 copy-drafting measurements below are kept as a baseline (`1.1.3` remains available via `SPLASH_PROFILE=m4air113`):
 
@@ -192,7 +202,7 @@ The engine reads both MLX safetensors and GGUF weights: the current default is U
 ### 1. Download, verify and extract
 
 ```bash
-VERSION=1.1.4
+VERSION=1.1.5
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz"
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz.sha256"
 test "$(tr -d '[:space:]' < "splash-${VERSION}-arm64-macos26.tar.gz.sha256")" = "$(shasum -a 256 "splash-${VERSION}-arm64-macos26.tar.gz" | awk '{print $1}')"
@@ -236,9 +246,9 @@ The OpenAI-compatible API is then at `http://127.0.0.1:18800/v1` (model `qwen4`)
 
 Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not upstream Splash's version numbers.
 
-- Current release: **`1.1.4`** (independent version, based on `1.1.3` / upstream Splash 1.9.3, keeping PM1 copy drafting and default-off ANE GDN prefill; `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` stay as fallbacks)
-  - Archive: `splash-1.1.4-arm64-macos26.tar.gz` (no model weights)
-  - Release: [Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.4](https://github.com/flying1574/splash-fast/releases/tag/1.1.4)
+- Current release: **`1.1.5`** (independent version, based on `1.1.4` / upstream Splash 1.9.3 + PR #1633, keeping PM1 copy drafting, M4 Air tuning and default-off ANE GDN prefill; `1.1.4` / `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` stay as fallbacks)
+  - Archive: `splash-1.1.5-arm64-macos26.tar.gz` (no model weights)
+  - Release: [Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.5](https://github.com/flying1574/splash-fast/releases/tag/1.1.5)
   - Archives are built and published by the `Splash-fast release` workflow (`.github/workflows/m4-air-release.yml`) from the tagged commit.
 - Full map: [VERSIONS.md](VERSIONS.md) · [简体中文](VERSIONS.zh-CN.md) — our version ↔ upstream Splash base ↔ included PRs/fixes ↔ measured optimizations, plus the legacy `1.8.2-m4air.1`–`.4` lineage.
 - Fallback: `1.1.2` (`m4air112`), `1.1.1` (`m4air111`), `1.0.1` (`m4air101`) and `1.0.0` (`m4air100`) are standalone archives; there is no automatic downgrade.
@@ -248,7 +258,7 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 ## ⚠️ Limitations
 
 - **One machine**: every number was measured on a single fanless M4 Air 32 GB, text-only (`--language-only`). No claims for other Macs, other models or vision.
-- **Quality not fully regressed**: the current Unsloth UD-Q4_K_XL and the 1.1.4 Glimmer/Pixtral paths do not yet have a full quality regression; this does not show they are equivalent to QAT 5.2-bit or the official models.
+- **Quality not fully regressed**: the current Unsloth UD-Q4_K_XL and the 1.1.5 Glimmer/Pixtral paths do not yet have a full quality regression; this does not show they are equivalent to QAT 5.2-bit or the official models.
 - **Fanless variance**: 20–40% between sessions; small deltas need ABBA within one session. Figures labeled estimated in the benchmark repository are estimates, not end-to-end measurements.
 - **Weights are separate**: model and draft weights (and their licenses) are not redistributed here.
 - **Independent project**: not affiliated with or endorsed by Inco AI, and not an upstream Splash release. Please report regressions here; upstream Splash issues belong in [incoai/splash](https://github.com/incoai/splash/issues).
@@ -259,7 +269,7 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 
 - Version map: [VERSIONS.md](VERSIONS.md) · [简体中文](VERSIONS.zh-CN.md)
 - M4 Air tuning notes: [local-m4-air.md](docs/local-m4-air.md), [decode profile](docs/local-m4-decode-profile.md), [decode census](docs/local-m4-decode-census.md), [MoE acceptance](docs/local-m4-acceptance-moe.md)
-- Release notes: [1.1.4](docs/release-notes/1.1.4.md), [1.1.3](docs/release-notes/1.1.3.md), [1.1.2](docs/release-notes/1.1.2.md), [1.1.1](docs/release-notes/1.1.1.md), [1.0.1](docs/release-notes/1.0.1.md), [1.0.0](docs/release-notes/1.0.0.md), and historical snapshots ([1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md))
+- Release notes: [1.1.5](docs/release-notes/1.1.5.md), [1.1.4](docs/release-notes/1.1.4.md), [1.1.3](docs/release-notes/1.1.3.md), [1.1.2](docs/release-notes/1.1.2.md), [1.1.1](docs/release-notes/1.1.1.md), [1.0.1](docs/release-notes/1.0.1.md), [1.0.0](docs/release-notes/1.0.0.md), and historical snapshots ([1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md))
 - Full benchmark story and deployment guide: [qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) ([splash-fast notes](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md) · [Plan A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/plan-a-qat-splash.md); the file keeps its old name, its content now covers the Unsloth configuration)
 - Engine documentation: [docs/README.md](docs/README.md)
 

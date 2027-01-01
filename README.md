@@ -12,7 +12,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/flying1574/splash-fast/releases"><strong>发布版本 1.1.4</strong></a>
+  <a href="https://github.com/flying1574/splash-fast/releases"><strong>发布版本 1.1.5</strong></a>
   &nbsp;·&nbsp;
   <a href="#-实机性能"><strong>实机性能</strong></a>
   &nbsp;·&nbsp;
@@ -56,9 +56,9 @@
 | :--- | :--- |
 | 🎯 **目标明确** | 只服务一台机器：无风扇 MacBook Air M4（10 核 GPU / 32 GB）、24 GiB 引擎预算、RadixArk DFlash2、NVFP4 KV、128K 上下文；当前默认模型是 Unsloth UD-Q4_K_XL，此前是 QAT 5.2-bit MLX |
 | 📏 **同机 A/B** | 每个改动集都按 ABBA 顺序测冷/热请求，长上下文用内核对等验证，并记录接受率、内存压力与热状态 |
-| 🧯 **升级说明** | 1.0.x / 1.1.x（对应上游 1.9.1 / 1.9.2）采用持久缓存格式 v3（RoPE 修正），旧的 23–25G v2 缓存不再复用，首次长会话需重建；上游 1.9.2（`1.1.2`）会先清空一次持久缓存，1.1.1 的缓存也不复用。`1.1.3` 在 `1.1.2` 上加入 PM1 Copy Drafting，不改变缓存格式；`1.1.4` 合并上游 Splash 1.9.3（Glimmer/Pixtral 支持、Qwen GDN FP32 对齐、专家预取、SSD 缓存加密），持久缓存会重建一次；模型权重、草稿权重、KV 格式不变 |
+| 🧯 **升级说明** | 1.0.x / 1.1.x（对应上游 1.9.1 / 1.9.2）采用持久缓存格式 v3（RoPE 修正），旧的 23–25G v2 缓存不再复用，首次长会话需重建；上游 1.9.2（`1.1.2`）会先清空一次持久缓存，1.1.1 的缓存也不复用。`1.1.3` 在 `1.1.2` 上加入 PM1 Copy Drafting，不改变缓存格式；`1.1.4` 合并上游 Splash 1.9.3（Glimmer/Pixtral 支持、Qwen GDN FP32 对齐、专家预取、SSD 缓存加密），持久缓存会重建一次；模型权重、草稿权重、KV 格式不变；`1.1.5` 在 1.1.4 上加入上游 PR #1633（Streamed MoE Chained Execution），不改变缓存/权重/KV 格式 |
 | 🔍 **结果透明** | 原始 TSV、方法、失败实验和 1.9.0 对照都在[实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)公开 |
-| 🧩 **版本可追溯** | 当前独立版本 `1.1.4`（基于 `1.1.3` / 上游 Splash 1.9.3，保留 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill；`1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` 保留回退），每一版对应的上游基线、包含的改动和实测结果见 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) |
+| 🧩 **版本可追溯** | 当前独立版本 `1.1.5`（基于 `1.1.4` / 上游 Splash 1.9.3 + PR #1633，保留 PM1 Copy Drafting、M4 Air 调优与默认关闭的 ANE GDN Prefill；`1.1.4` / `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` 保留回退），每一版对应的上游基线、包含的改动和实测结果见 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) |
 
 ---
 
@@ -67,9 +67,19 @@
 
 测试平台：MacBook Air M4，10 核 GPU，32 GB 统一内存，无风扇。所有数据：RadixArk DFlash2、NVFP4 KV、24 GiB 预算、512 输出 token、`temperature=0`。**模型分两段**：第 0 节是当前默认的 Unsloth UD-Q4_K_XL；第 1–3 节及图 1–4 是更换模型前用 QAT 5.2-bit MLX 测的历史数据，两组数字不能直接相比。
 
-### 0.0 当前默认：Splash-fast 1.1.4 — 上游 Splash 1.9.3 + PM1（2027-01-01）
+### 0.0 当前默认：Splash-fast 1.1.5 — 1.1.4 + PR #1633 Chained MoE（2027-01-01）
 
-`1.1.4` 完整合并上游 Splash 1.9.3（`0f6074d4`，21 个提交），并保留 `1.1.3` 的 PM1 Copy Drafting、M4 Air 调优和默认关闭的 ANE GDN Prefill。1.9.3 带来 Qwen GDN 归一化/decay 的 FP32 对齐、专家预取与流式专家保留、ANE FFN 启动修复、严格 JSON Schema/工具调用修复、Glimmer 1.5 修复，以及 Mistral 5 Nano / Pixtral 视觉支持。持久缓存格式变化并加密，首次启动需重建；greedy 输出可能因 GDN 数值变化而不同。
+`1.1.5` 在 `1.1.4`（完整合并上游 Splash 1.9.3、PM1 Copy Drafting、M4 Air 调优、默认关闭的 ANE GDN Prefill、Glimmer/Pixtral 支持）之上加入上游 [PR #1633](https://github.com/incoai/splash/pull/1633)：对 `MOE_TILES_ALL` / `MOE_TILES_RESIDENT` / `MOE_TILES_LOADED` 全部启用 Streamed MoE Chained Execution。`1.1.4` 的持久缓存重建、Glimmer/Pixtral、GDN FP32 对齐等说明保持不变；`1.1.5` 不改变缓存、权重或 KV 格式。
+
+本机 ABBA（1.1.4 vs 1.1.5；8K/32K/64K 各 1 轮冷/热，512 输出，`temperature=0`，128K/24G/nvfp4/RadixArk DFlash2，ANE off，每遍独立服务/缓存）：
+
+| 输入 | 冷 Decode 1.1.4 → 1.1.5 | 冷变化 | 热 Decode 1.1.4 → 1.1.5 | 热变化 |
+|---:|---:|---:|---:|---:|
+| 8K | 42.20 → 50.50 tok/s | **+19.7%** | 52.35 → 55.70 tok/s | +6.4% |
+| 32K | 43.40 → 47.10 tok/s | **+8.5%** | 44.85 → 38.40 tok/s | −14.4% |
+| 64K | 47.50 → 50.30 tok/s | **+5.9%** | 39.40 → 48.90 tok/s | +24.1% |
+
+冷 TTFT：8K 20.13 → 20.39 s、32K 82.03 → 84.77 s、64K 169.43 → 176.62 s（热漂移内，需复测）；`--verify-rows all` 下输出与 1.1.4 逐字一致。详细记录见[实测仓库 3.15 节](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md)。
 
 以下 `1.1.3` 的 PM1 Copy Drafting 实测数据保留为基线（`1.1.3` 可用 `SPLASH_PROFILE=m4air113` 回退）：
 
@@ -192,7 +202,7 @@
 ### 1. 下载、校验并解压
 
 ```bash
-VERSION=1.1.4
+VERSION=1.1.5
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz"
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz.sha256"
 test "$(tr -d '[:space:]' < "splash-${VERSION}-arm64-macos26.tar.gz.sha256")" = "$(shasum -a 256 "splash-${VERSION}-arm64-macos26.tar.gz" | awk '{print $1}')"
@@ -236,9 +246,9 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
 
 Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随上游 Splash 的版本号。
 
-- 当前发布：**`1.1.4`**（独立版本号，基于 `1.1.3` / 上游 Splash 1.9.3，保留 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill；`1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` 保留为回退）
-  - 归档：`splash-1.1.4-arm64-macos26.tar.gz`（不含模型权重）
-  - 发布页：[Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.4](https://github.com/flying1574/splash-fast/releases/tag/1.1.4)
+- 当前发布：**`1.1.5`**（独立版本号，基于 `1.1.4` / 上游 Splash 1.9.3 + PR #1633，保留 PM1 Copy Drafting、M4 Air 调优与默认关闭的 ANE GDN Prefill；`1.1.4` / `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` 保留为回退）
+  - 归档：`splash-1.1.5-arm64-macos26.tar.gz`（不含模型权重）
+  - 发布页：[Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.5](https://github.com/flying1574/splash-fast/releases/tag/1.1.5)
   - 归档由 `Splash-fast release` 工作流（`.github/workflows/m4-air-release.yml`）从带标签的提交构建并发布。
 - 完整映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md) —— 本项目版本 ↔ 上游 Splash 基线 ↔ 包含的 PR/修复 ↔ 实测优化点，以及旧标签 `1.8.2-m4air.1`–`.4` 的沿革。
 - 回退：`1.1.2`（`m4air112`）、`1.1.1`（`m4air111`）、`1.0.1`（`m4air101`）、`1.0.0`（`m4air100`）归档独立存放，需手动切换，没有自动降级。
@@ -248,7 +258,7 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 ## ⚠️ 限制
 
 - **单机数据**：所有数字都来自同一台无风扇 M4 Air 32 GB，纯文本（`--language-only`）。不对其他 Mac、其他模型或视觉能力作声明。
-- **质量未完整回归**：当前 Unsloth UD-Q4_K_XL 与 1.1.4 的 Glimmer/Pixtral 路径尚未完成完整质量回归；不能据此宣称它与 QAT 5.2-bit 或官方模型等价。
+- **质量未完整回归**：当前 Unsloth UD-Q4_K_XL 与 1.1.5 的 Glimmer/Pixtral 路径尚未完成完整质量回归；不能据此宣称它与 QAT 5.2-bit 或官方模型等价。
 - **无风扇波动**：跨时段 20–40%，小幅差异需要同轮 ABBA 才能判断。实测仓库里标为估算的数字是估算，不是端到端实测。
 - **权重不随仓库分发**：模型和草稿权重及其许可证由各自仓库提供。
 - **独立项目**：与 Inco AI 无关，也不是官方 Splash 发布。问题请提到本仓库；上游 Splash 的问题请提到 [incoai/splash](https://github.com/incoai/splash/issues)。
@@ -259,7 +269,7 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 
 - 版本映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md)
 - M4 Air 调优笔记：[local-m4-air.md](docs/local-m4-air.md)、[decode 剖析](docs/local-m4-decode-profile.md)、[decode 统计](docs/local-m4-decode-census.md)、[MoE 接受率](docs/local-m4-acceptance-moe.md)
-- 发布说明：[1.1.4](docs/release-notes/1.1.4.md)、[1.1.3](docs/release-notes/1.1.3.md)、[1.1.2](docs/release-notes/1.1.2.md)、[1.1.1](docs/release-notes/1.1.1.md)、[1.0.1](docs/release-notes/1.0.1.md)、[1.0.0](docs/release-notes/1.0.0.md)，以及历史快照（[1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md)、[1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md)、[1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md)、[1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)）
+- 发布说明：[1.1.5](docs/release-notes/1.1.5.md)、[1.1.4](docs/release-notes/1.1.4.md)、[1.1.3](docs/release-notes/1.1.3.md)、[1.1.2](docs/release-notes/1.1.2.md)、[1.1.1](docs/release-notes/1.1.1.md)、[1.0.1](docs/release-notes/1.0.1.md)、[1.0.0](docs/release-notes/1.0.0.md)，以及历史快照（[1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md)、[1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md)、[1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md)、[1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)）
 - 完整实测记录与部署指南：[qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)（[splash-fast 说明](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md) · [方案 A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/plan-a-qat-splash.md)；文件名沿用旧名，内容已更新为 Unsloth 配置）
 - 引擎文档：[docs/README.md](docs/README.md)
 
@@ -267,7 +277,7 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 
 ## Models
 
-Splash-fast 1.1.4 继续使用上游的模型目录；日常方案 A 使用下表第一行的 Unsloth `UD-Q4_K_XL`（见[快速开始](#-快速开始)），QAT 5.2-bit 已不再是默认。上游编排的其他可用模型如下：
+Splash-fast 1.1.5 继续使用上游的模型目录；日常方案 A 使用下表第一行的 Unsloth `UD-Q4_K_XL`（见[快速开始](#-快速开始)），QAT 5.2-bit 已不再是默认。上游编排的其他可用模型如下：
 
 | Model | GGUF example | MLX example |
 | --- | --- | --- |
