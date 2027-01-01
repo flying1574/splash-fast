@@ -8,11 +8,11 @@
 
 <p>
   Built for the 32 GB fanless MacBook Air M4, focused on the Metal path for Qwen4-35B-A3B.<br />
-  Current default configuration: Unsloth UD-Q4_K_M (GGUF) + RadixArk DFlash2 draft + NVFP4 KV + 24 GiB budget + 128K context.
+  Current default configuration: Unsloth UD-Q4_K_XL (GGUF) + RadixArk DFlash2 draft + NVFP4 KV + 24 GiB budget + 128K context.
 </p>
 
 <p>
-  <a href="https://github.com/flying1574/splash-fast/releases"><strong>Release 1.1.3</strong></a>
+  <a href="https://github.com/flying1574/splash-fast/releases"><strong>Release 1.1.4</strong></a>
   &nbsp;·&nbsp;
   <a href="#-benchmarks"><strong>Benchmarks</strong></a>
   &nbsp;·&nbsp;
@@ -54,20 +54,24 @@
 
 | Dimension | What it means |
 | :--- | :--- |
-| 🎯 **One clear target** | One machine: 32 GB fanless MacBook Air M4 (10-core GPU), 24 GiB engine budget, RadixArk DFlash2, NVFP4 KV, 128K context; the current default model is Unsloth UD-Q4_K_M, previously QAT 5.2-bit MLX |
+| 🎯 **One clear target** | One machine: 32 GB fanless MacBook Air M4 (10-core GPU), 24 GiB engine budget, RadixArk DFlash2, NVFP4 KV, 128K context; the current default model is Unsloth UD-Q4_K_XL, previously QAT 5.2-bit MLX |
 | 📏 **Same-machine A/B** | Every change set is tested in ABBA order (cold/hot), with kernel-level equivalence for long-context QSA and recorded acceptance, memory pressure and thermal state |
-| 🧯 **Upgrade note** | `1.0.x` / `1.1.x` (mapped to upstream Splash 1.9.1 / 1.9.2) use persistent cache format v3 (RoPE fix): the old 23–25 GB v2 cache is not reused and the first long session needs a rebuild. Upstream 1.9.2 (`1.1.2`) empties every persistent cache once, so 1.1.1's cache is not reused either. `1.1.3` adds PM1 copy drafting on top of `1.1.2` without changing the cache format; model weights, draft weights and KV format are unchanged |
+| 🧯 **Upgrade note** | `1.0.x` / `1.1.x` (mapped to upstream Splash 1.9.1 / 1.9.2) use persistent cache format v3 (RoPE fix): the old 23–25 GB v2 cache is not reused and the first long session needs a rebuild. Upstream 1.9.2 (`1.1.2`) empties every persistent cache once, so 1.1.1's cache is not reused either. `1.1.3` adds PM1 copy drafting on top of `1.1.2` without changing the cache format; `1.1.4` merges upstream Splash 1.9.3 (Glimmer/Pixtral support, Qwen GDN FP32 alignment, expert prefetch, encrypted SSD cache), so the persistent cache is rebuilt once; model weights, draft weights and KV format are unchanged |
 | 🔍 **Open results** | Raw TSVs, methods, negative experiments and the upstream 1.9.0 comparison are public in the [benchmark repository](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) |
-| 🧩 **Traceable versions** | Current independent release `1.1.3` (based on `1.1.2` / upstream Splash 1.9.2, adding PM1 copy drafting from Sparrow; `1.1.2` / `1.1.1` / `1.0.1` stay as fallbacks); each release maps to its upstream base, included changes and measured results in [VERSIONS.md](VERSIONS.md) |
+| 🧩 **Traceable versions** | Current independent release `1.1.4` (based on `1.1.3` / upstream Splash 1.9.3, keeping PM1 copy drafting and default-off ANE GDN prefill; `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` stay as fallbacks); each release maps to its upstream base, included changes and measured results in [VERSIONS.md](VERSIONS.md) |
 
 ---
 
 <a id="performance"></a>
 ## 📊 Benchmarks
 
-Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. All data: RadixArk DFlash2, NVFP4 KV, 24 GiB budget, 512 output tokens, `temperature=0`. **Two models**: section 0 is the current default Unsloth UD-Q4_K_M; sections 1–3 and figures 1–4 are historical data measured with QAT 5.2-bit MLX before the model change. The two sets of numbers are not directly comparable.
+Platform: MacBook Air M4, 10-core GPU, 32 GB unified memory, fanless. All data: RadixArk DFlash2, NVFP4 KV, 24 GiB budget, 512 output tokens, `temperature=0`. **Two models**: section 0 is the current default Unsloth UD-Q4_K_XL; sections 1–3 and figures 1–4 are historical data measured with QAT 5.2-bit MLX before the model change. The two sets of numbers are not directly comparable.
 
-### 0.0 Current default: Splash-fast 1.1.3 — PM1 copy drafting (2026-12-27)
+### 0.0 Current default: Splash-fast 1.1.4 — upstream Splash 1.9.3 + PM1 (2027-01-01)
+
+`1.1.4` fully merges upstream Splash 1.9.3 (`0f6074d4`, 21 commits), keeping `1.1.3`'s PM1 copy drafting, M4 Air tuning and default-off ANE GDN prefill. 1.9.3 brings Qwen GDN normalization/decay FP32 alignment, expert prefetch and streamed-expert retention, ANE FFN startup fixes, strict JSON Schema/tool-call fixes, Muse Glimmer 1.5 fixes and Mistral 5 Nano / Pixtral vision support. The persistent cache format changes and is encrypted, so the first start rebuilds it; greedy outputs may differ because of the GDN numeric changes.
+
+The `1.1.3` PM1 copy-drafting measurements below are kept as a baseline (`1.1.3` remains available via `SPLASH_PROFILE=m4air113`):
 
 `1.1.3` adds Sparrow's **PM1 change-tracking copy drafting** on top of `1.1.2` (upstream Splash 1.9.2): `SPLASH_COPY_TRACK=0/1/2`, default `2`. It does not change model weights, KV format or persistent cache format; `1.1.2` remains available via `SPLASH_PROFILE=m4air112`. PM1 mainly helps **high-copy coding edits** (renames, local patches, verbatim rewrites); reasoning-heavy tasks see a smaller gain.
 
@@ -179,7 +183,7 @@ Model: the two `UD-Q4_K_M` shards of [`unsloth/Qwen4-35B-A3B-GGUF`](https://hugg
   <img src="assets/benchmarks/04_architecture.png" alt="Splash-fast 1.0.0 architecture and version origin" width="100%" />
 </p>
 
-The engine reads both MLX safetensors and GGUF weights: the current default is Unsloth UD-Q4_K_M GGUF (~35 GB), previously QAT 5.2-bit MLX (34.5 GiB); the RadixArk DFlash2 draft (753 MiB), NVFP4 KV, 128K context and 24 GiB budget are unchanged. Splash-fast changes only the engine path: QSA sparse attention, DFlash2 speculative decoding with target verification, M4 Metal kernels, SSD prefix cache and an OpenAI-compatible API. The 1.0.0 origin structure shown above still applies to 1.1.3's engine layer; 1.1.3 also adds PM1 copy drafting from Sparrow.
+The engine reads both MLX safetensors and GGUF weights: the current default is Unsloth UD-Q4_K_XL GGUF (~36.6 GB), previously QAT 5.2-bit MLX (34.5 GiB); the RadixArk DFlash2 draft (753 MiB), NVFP4 KV, 128K context and 24 GiB budget are unchanged. Splash-fast changes only the engine path: QSA sparse attention, DFlash2 speculative decoding with target verification, M4 Metal kernels, SSD prefix cache and an OpenAI-compatible API. The 1.0.0 origin structure shown above still applies to 1.1.3's engine layer; 1.1.3 also adds PM1 copy drafting from Sparrow.
 
 ---
 
@@ -188,7 +192,7 @@ The engine reads both MLX safetensors and GGUF weights: the current default is U
 ### 1. Download, verify and extract
 
 ```bash
-VERSION=1.1.3
+VERSION=1.1.4
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz"
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz.sha256"
 test "$(tr -d '[:space:]' < "splash-${VERSION}-arm64-macos26.tar.gz.sha256")" = "$(shasum -a 256 "splash-${VERSION}-arm64-macos26.tar.gz" | awk '{print $1}')"
@@ -203,18 +207,18 @@ The archive is a self-contained arm64 macOS 26 runtime (launcher, bundled Python
 ```bash
 python3 -m pip install -U "huggingface_hub[cli]"
 mkdir -p models
-hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q4_K_M/*" --local-dir models/unsloth-qwen4-35b-a3b-gguf
+hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q4_K_XL/*" --local-dir models/unsloth-qwen4-35b-a3b-gguf
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
 ```
 
-The main model is the two GGUF shards under `UD-Q4_K_M/` (23.7 GB + 11.5 GB); the draft is ≈ 753 MiB. A ModelScope mirror is often faster from mainland China; verify hashes after downloading.
+The main model is the two GGUF shards under `UD-Q4_K_XL/` (25.1 GB + 11.5 GB); the draft is ≈ 753 MiB. A ModelScope mirror is often faster from mainland China; verify hashes after downloading.
 
 ### 3. Serve
 
 ```bash
 ./python/bin/python3 -s -u install/launcher.py serve \
-  --model local/qwen4-unsloth-ud-q4-km \
-  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M" \
+  --model local/qwen4-unsloth-ud-q4-k-xl \
+  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL" \
   --draft-model "$PWD/models/dflash2-radixark" \
   --language-only --offline \
   --host 127.0.0.1 --port 18800 \
@@ -232,9 +236,9 @@ The OpenAI-compatible API is then at `http://127.0.0.1:18800/v1` (model `qwen4`)
 
 Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not upstream Splash's version numbers.
 
-- Current release: **`1.1.3`** (independent version, based on `1.1.2` / upstream Splash 1.9.2, adding PM1 copy drafting from Sparrow; `main`, with `1.1.2` / `1.1.1` / `1.0.1` as fallbacks)
-  - Archive: `splash-1.1.3-arm64-macos26.tar.gz` (no model weights)
-  - Release: [Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.3](https://github.com/flying1574/splash-fast/releases/tag/1.1.3)
+- Current release: **`1.1.4`** (independent version, based on `1.1.3` / upstream Splash 1.9.3, keeping PM1 copy drafting and default-off ANE GDN prefill; `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` stay as fallbacks)
+  - Archive: `splash-1.1.4-arm64-macos26.tar.gz` (no model weights)
+  - Release: [Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.4](https://github.com/flying1574/splash-fast/releases/tag/1.1.4)
   - Archives are built and published by the `Splash-fast release` workflow (`.github/workflows/m4-air-release.yml`) from the tagged commit.
 - Full map: [VERSIONS.md](VERSIONS.md) · [简体中文](VERSIONS.zh-CN.md) — our version ↔ upstream Splash base ↔ included PRs/fixes ↔ measured optimizations, plus the legacy `1.8.2-m4air.1`–`.4` lineage.
 - Fallback: `1.1.2` (`m4air112`), `1.1.1` (`m4air111`), `1.0.1` (`m4air101`) and `1.0.0` (`m4air100`) are standalone archives; there is no automatic downgrade.
@@ -244,7 +248,7 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 ## ⚠️ Limitations
 
 - **One machine**: every number was measured on a single fanless M4 Air 32 GB, text-only (`--language-only`). No claims for other Macs, other models or vision.
-- **Quality not fully regressed**: the current Unsloth UD-Q4_K_M has speed tests and 4/4 functional smoke checks only; this does not show it is as capable as QAT 5.2-bit.
+- **Quality not fully regressed**: the current Unsloth UD-Q4_K_XL and the 1.1.4 Glimmer/Pixtral paths do not yet have a full quality regression; this does not show they are equivalent to QAT 5.2-bit or the official models.
 - **Fanless variance**: 20–40% between sessions; small deltas need ABBA within one session. Figures labeled estimated in the benchmark repository are estimates, not end-to-end measurements.
 - **Weights are separate**: model and draft weights (and their licenses) are not redistributed here.
 - **Independent project**: not affiliated with or endorsed by Inco AI, and not an upstream Splash release. Please report regressions here; upstream Splash issues belong in [incoai/splash](https://github.com/incoai/splash/issues).
@@ -255,7 +259,7 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 
 - Version map: [VERSIONS.md](VERSIONS.md) · [简体中文](VERSIONS.zh-CN.md)
 - M4 Air tuning notes: [local-m4-air.md](docs/local-m4-air.md), [decode profile](docs/local-m4-decode-profile.md), [decode census](docs/local-m4-decode-census.md), [MoE acceptance](docs/local-m4-acceptance-moe.md)
-- Release notes: [1.1.3](docs/release-notes/1.1.3.md), [1.1.2](docs/release-notes/1.1.2.md), [1.1.1](docs/release-notes/1.1.1.md), [1.0.1](docs/release-notes/1.0.1.md), [1.0.0](docs/release-notes/1.0.0.md), and historical snapshots ([1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md))
+- Release notes: [1.1.4](docs/release-notes/1.1.4.md), [1.1.3](docs/release-notes/1.1.3.md), [1.1.2](docs/release-notes/1.1.2.md), [1.1.1](docs/release-notes/1.1.1.md), [1.0.1](docs/release-notes/1.0.1.md), [1.0.0](docs/release-notes/1.0.0.md), and historical snapshots ([1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md), [1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md), [1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md), [1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md))
 - Full benchmark story and deployment guide: [qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench) ([splash-fast notes](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/splash-fast-m4-air.md) · [Plan A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/en/plan-a-qat-splash.md); the file keeps its old name, its content now covers the Unsloth configuration)
 - Engine documentation: [docs/README.md](docs/README.md)
 
@@ -272,6 +276,6 @@ Splash-fast uses independent semantic version numbers (`MAJOR.MINOR.PATCH`), not
 
 ## 📄 Origin and license
 
-The engine source comes from upstream [Splash](https://github.com/incoai/splash) 1.9.2 (Apache-2.0), including the upstream PRs/fixes listed in [VERSIONS.md](VERSIONS.md) and default-off M4 measurement hooks; the PM1 copy drafting in `1.1.3` is referenced and ported from [Sparrow](https://github.com/YanTianlong-01/sparrow) (Apache-2.0), which was inspired by [permalloy](https://github.com/0xbyt4/permalloy) (MIT) — see "References and credits". The original engine documentation is under `docs/`. This is an independently maintained repository and is not endorsed by upstream.
+- The engine source comes from upstream [Splash](https://github.com/incoai/splash) 1.9.3 (Apache-2.0), including the upstream PRs/fixes listed in [VERSIONS.md](VERSIONS.md) and default-off M4 measurement hooks; the PM1 copy drafting in `1.1.3` is referenced and ported from [Sparrow](https://github.com/YanTianlong-01/sparrow) (Apache-2.0), which was inspired by [permalloy](https://github.com/0xbyt4/permalloy) (MIT) — see "References and credits". The original engine documentation is under `docs/`. This is an independently maintained repository and is not endorsed by upstream.
 
 See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). Model and draft weights keep their own licenses.

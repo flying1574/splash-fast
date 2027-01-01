@@ -8,11 +8,11 @@
 
 <p>
   面向 32 GB 无风扇 MacBook Air M4，聚焦 Qwen4-35B-A3B 的 Metal 推理路径。<br />
-  当前默认配置：Unsloth UD-Q4_K_M（GGUF）+ RadixArk DFlash2 草稿 + NVFP4 KV + 24 GiB 预算 + 128K 上下文。
+  当前默认配置：Unsloth UD-Q4_K_XL（GGUF）+ RadixArk DFlash2 草稿 + NVFP4 KV + 24 GiB 预算 + 128K 上下文。
 </p>
 
 <p>
-  <a href="https://github.com/flying1574/splash-fast/releases"><strong>发布版本 1.1.3</strong></a>
+  <a href="https://github.com/flying1574/splash-fast/releases"><strong>发布版本 1.1.4</strong></a>
   &nbsp;·&nbsp;
   <a href="#-实机性能"><strong>实机性能</strong></a>
   &nbsp;·&nbsp;
@@ -54,20 +54,24 @@
 
 | 维度 | 说明 |
 | :--- | :--- |
-| 🎯 **目标明确** | 只服务一台机器：无风扇 MacBook Air M4（10 核 GPU / 32 GB）、24 GiB 引擎预算、RadixArk DFlash2、NVFP4 KV、128K 上下文；当前默认模型是 Unsloth UD-Q4_K_M，此前是 QAT 5.2-bit MLX |
+| 🎯 **目标明确** | 只服务一台机器：无风扇 MacBook Air M4（10 核 GPU / 32 GB）、24 GiB 引擎预算、RadixArk DFlash2、NVFP4 KV、128K 上下文；当前默认模型是 Unsloth UD-Q4_K_XL，此前是 QAT 5.2-bit MLX |
 | 📏 **同机 A/B** | 每个改动集都按 ABBA 顺序测冷/热请求，长上下文用内核对等验证，并记录接受率、内存压力与热状态 |
-| 🧯 **升级说明** | 1.0.x / 1.1.x（对应上游 1.9.1 / 1.9.2）采用持久缓存格式 v3（RoPE 修正），旧的 23–25G v2 缓存不再复用，首次长会话需重建；上游 1.9.2（`1.1.2`）会先清空一次持久缓存，1.1.1 的缓存也不复用。`1.1.3` 在 `1.1.2` 上加入 PM1 Copy Drafting，不改变缓存格式；模型权重、草稿权重、KV 格式不变 |
+| 🧯 **升级说明** | 1.0.x / 1.1.x（对应上游 1.9.1 / 1.9.2）采用持久缓存格式 v3（RoPE 修正），旧的 23–25G v2 缓存不再复用，首次长会话需重建；上游 1.9.2（`1.1.2`）会先清空一次持久缓存，1.1.1 的缓存也不复用。`1.1.3` 在 `1.1.2` 上加入 PM1 Copy Drafting，不改变缓存格式；`1.1.4` 合并上游 Splash 1.9.3（Glimmer/Pixtral 支持、Qwen GDN FP32 对齐、专家预取、SSD 缓存加密），持久缓存会重建一次；模型权重、草稿权重、KV 格式不变 |
 | 🔍 **结果透明** | 原始 TSV、方法、失败实验和 1.9.0 对照都在[实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)公开 |
-| 🧩 **版本可追溯** | 当前独立版本 `1.1.3`（基于 `1.1.2` / 上游 Splash 1.9.2，加入来自 Sparrow 的 PM1 Copy Drafting；`1.1.2` / `1.1.1` / `1.0.1` 保留回退），每一版对应的上游基线、包含的改动和实测结果见 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) |
+| 🧩 **版本可追溯** | 当前独立版本 `1.1.4`（基于 `1.1.3` / 上游 Splash 1.9.3，保留 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill；`1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` 保留回退），每一版对应的上游基线、包含的改动和实测结果见 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) |
 
 ---
 
 <a id="performance"></a>
 ## 📊 实机性能
 
-测试平台：MacBook Air M4，10 核 GPU，32 GB 统一内存，无风扇。所有数据：RadixArk DFlash2、NVFP4 KV、24 GiB 预算、512 输出 token、`temperature=0`。**模型分两段**：第 0 节是当前默认的 Unsloth UD-Q4_K_M；第 1–3 节及图 1–4 是更换模型前用 QAT 5.2-bit MLX 测的历史数据，两组数字不能直接相比。
+测试平台：MacBook Air M4，10 核 GPU，32 GB 统一内存，无风扇。所有数据：RadixArk DFlash2、NVFP4 KV、24 GiB 预算、512 输出 token、`temperature=0`。**模型分两段**：第 0 节是当前默认的 Unsloth UD-Q4_K_XL；第 1–3 节及图 1–4 是更换模型前用 QAT 5.2-bit MLX 测的历史数据，两组数字不能直接相比。
 
-### 0.0 当前默认：Splash-fast 1.1.3 — PM1 Copy Drafting（2026-12-27）
+### 0.0 当前默认：Splash-fast 1.1.4 — 上游 Splash 1.9.3 + PM1（2027-01-01）
+
+`1.1.4` 完整合并上游 Splash 1.9.3（`0f6074d4`，21 个提交），并保留 `1.1.3` 的 PM1 Copy Drafting、M4 Air 调优和默认关闭的 ANE GDN Prefill。1.9.3 带来 Qwen GDN 归一化/decay 的 FP32 对齐、专家预取与流式专家保留、ANE FFN 启动修复、严格 JSON Schema/工具调用修复、Glimmer 1.5 修复，以及 Mistral 5 Nano / Pixtral 视觉支持。持久缓存格式变化并加密，首次启动需重建；greedy 输出可能因 GDN 数值变化而不同。
+
+以下 `1.1.3` 的 PM1 Copy Drafting 实测数据保留为基线（`1.1.3` 可用 `SPLASH_PROFILE=m4air113` 回退）：
 
 `1.1.3` 在 `1.1.2`（上游 Splash 1.9.2）之上加入来自 Sparrow 的 **PM1 Change-Tracking Copy-Drafting**（`SPLASH_COPY_TRACK=0/1/2`，默认 `2`），不改变模型权重、KV 格式或持久缓存格式；`1.1.2` 保留为 `SPLASH_PROFILE=m4air112` 回退。PM1 主要提升**高复制比例的编码编辑**（重命名、局部补丁、逐字重写）；推理 token 占主导的任务收益会缩小。
 
@@ -179,7 +183,7 @@
   <img src="assets/benchmarks/04_architecture.png" alt="Splash-fast 1.0.0 架构与版本来源" width="100%" />
 </p>
 
-引擎读取 MLX safetensors 与 GGUF 两种权重：当前默认 Unsloth UD-Q4_K_M GGUF（约 35 GB），此前为 QAT 5.2-bit MLX（34.5 GiB）；草稿 RadixArk DFlash2（753 MiB）、NVFP4 KV、128K 上下文、24 GiB 预算不变。Splash-fast 只改引擎执行路径：QSA 稀疏注意力、DFlash2 投机解码与 Target 验证、M4 Metal 内核、SSD 前缀缓存，以及通过 OpenAI 兼容 API 对外提供服务。上图标注的 1.0.0 来源结构仍适用于 1.1.3 的引擎层；1.1.3 另外加入了来自 Sparrow 的 PM1 Copy Drafting。
+引擎读取 MLX safetensors 与 GGUF 两种权重：当前默认 Unsloth UD-Q4_K_XL GGUF（约 36.6 GB），此前为 QAT 5.2-bit MLX（34.5 GiB）；草稿 RadixArk DFlash2（753 MiB）、NVFP4 KV、128K 上下文、24 GiB 预算不变。Splash-fast 只改引擎执行路径：QSA 稀疏注意力、DFlash2 投机解码与 Target 验证、M4 Metal 内核、SSD 前缀缓存，以及通过 OpenAI 兼容 API 对外提供服务。上图标注的 1.0.0 来源结构仍适用于 1.1.3 的引擎层；1.1.3 另外加入了来自 Sparrow 的 PM1 Copy Drafting。
 
 ---
 
@@ -188,7 +192,7 @@
 ### 1. 下载、校验并解压
 
 ```bash
-VERSION=1.1.3
+VERSION=1.1.4
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz"
 curl -fLO "https://github.com/flying1574/splash-fast/releases/download/${VERSION}/splash-${VERSION}-arm64-macos26.tar.gz.sha256"
 test "$(tr -d '[:space:]' < "splash-${VERSION}-arm64-macos26.tar.gz.sha256")" = "$(shasum -a 256 "splash-${VERSION}-arm64-macos26.tar.gz" | awk '{print $1}')"
@@ -203,18 +207,18 @@ cd "splash-${VERSION}-arm64-macos26"
 ```bash
 python3 -m pip install -U "huggingface_hub[cli]"
 mkdir -p models
-hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q4_K_M/*" --local-dir models/unsloth-qwen4-35b-a3b-gguf
+hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q4_K_XL/*" --local-dir models/unsloth-qwen4-35b-a3b-gguf
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
 ```
 
-主模型为 `UD-Q4_K_M/` 下的两个 GGUF 分片（23.7 GB + 11.5 GB），草稿约 753 MiB。国内可用 ModelScope 镜像，下载后注意校验哈希。
+主模型为 `UD-Q4_K_XL/` 下的两个 GGUF 分片（25.1 GB + 11.5 GB），草稿约 753 MiB。国内可用 ModelScope 镜像，下载后注意校验哈希。
 
 ### 3. 启动服务
 
 ```bash
 ./python/bin/python3 -s -u install/launcher.py serve \
-  --model local/qwen4-unsloth-ud-q4-km \
-  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M" \
+  --model local/qwen4-unsloth-ud-q4-k-xl \
+  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL" \
   --draft-model "$PWD/models/dflash2-radixark" \
   --language-only --offline \
   --host 127.0.0.1 --port 18800 \
@@ -232,9 +236,9 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2-radixark
 
 Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随上游 Splash 的版本号。
 
-- 当前发布：**`1.1.3`**（独立版本号，基于 `1.1.2` / 上游 Splash 1.9.2，加入来自 Sparrow 的 PM1 Copy Drafting；`main`，`1.1.2` / `1.1.1` / `1.0.1` 保留为回退）
-  - 归档：`splash-1.1.3-arm64-macos26.tar.gz`（不含模型权重）
-  - 发布页：[Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.3](https://github.com/flying1574/splash-fast/releases/tag/1.1.3)
+- 当前发布：**`1.1.4`**（独立版本号，基于 `1.1.3` / 上游 Splash 1.9.3，保留 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill；`1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` 保留为回退）
+  - 归档：`splash-1.1.4-arm64-macos26.tar.gz`（不含模型权重）
+  - 发布页：[Releases](https://github.com/flying1574/splash-fast/releases) · [1.1.4](https://github.com/flying1574/splash-fast/releases/tag/1.1.4)
   - 归档由 `Splash-fast release` 工作流（`.github/workflows/m4-air-release.yml`）从带标签的提交构建并发布。
 - 完整映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md) —— 本项目版本 ↔ 上游 Splash 基线 ↔ 包含的 PR/修复 ↔ 实测优化点，以及旧标签 `1.8.2-m4air.1`–`.4` 的沿革。
 - 回退：`1.1.2`（`m4air112`）、`1.1.1`（`m4air111`）、`1.0.1`（`m4air101`）、`1.0.0`（`m4air100`）归档独立存放，需手动切换，没有自动降级。
@@ -244,7 +248,7 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 ## ⚠️ 限制
 
 - **单机数据**：所有数字都来自同一台无风扇 M4 Air 32 GB，纯文本（`--language-only`）。不对其他 Mac、其他模型或视觉能力作声明。
-- **质量未完整回归**：当前 Unsloth UD-Q4_K_M 只做了速度测试和 4/4 功能烟测；不能据此宣称它与 QAT 5.2-bit 能力等价。
+- **质量未完整回归**：当前 Unsloth UD-Q4_K_XL 与 1.1.4 的 Glimmer/Pixtral 路径尚未完成完整质量回归；不能据此宣称它与 QAT 5.2-bit 或官方模型等价。
 - **无风扇波动**：跨时段 20–40%，小幅差异需要同轮 ABBA 才能判断。实测仓库里标为估算的数字是估算，不是端到端实测。
 - **权重不随仓库分发**：模型和草稿权重及其许可证由各自仓库提供。
 - **独立项目**：与 Inco AI 无关，也不是官方 Splash 发布。问题请提到本仓库；上游 Splash 的问题请提到 [incoai/splash](https://github.com/incoai/splash/issues)。
@@ -255,7 +259,7 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 
 - 版本映射：[VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) · [English](VERSIONS.md)
 - M4 Air 调优笔记：[local-m4-air.md](docs/local-m4-air.md)、[decode 剖析](docs/local-m4-decode-profile.md)、[decode 统计](docs/local-m4-decode-census.md)、[MoE 接受率](docs/local-m4-acceptance-moe.md)
-- 发布说明：[1.1.3](docs/release-notes/1.1.3.md)、[1.1.2](docs/release-notes/1.1.2.md)、[1.1.1](docs/release-notes/1.1.1.md)、[1.0.1](docs/release-notes/1.0.1.md)、[1.0.0](docs/release-notes/1.0.0.md)，以及历史快照（[1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md)、[1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md)、[1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md)、[1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)）
+- 发布说明：[1.1.4](docs/release-notes/1.1.4.md)、[1.1.3](docs/release-notes/1.1.3.md)、[1.1.2](docs/release-notes/1.1.2.md)、[1.1.1](docs/release-notes/1.1.1.md)、[1.0.1](docs/release-notes/1.0.1.md)、[1.0.0](docs/release-notes/1.0.0.md)，以及历史快照（[1.8.2-m4air.4](docs/release-notes/1.8.2-m4air.4.md)、[1.8.2-m4air.3](docs/release-notes/1.8.2-m4air.3.md)、[1.8.2-m4air.2](docs/release-notes/1.8.2-m4air.2.md)、[1.8.2-m4air.1](docs/release-notes/1.8.2-m4air.1.md)）
 - 完整实测记录与部署指南：[qwen4-35b-a3b-m4-32gb-bench](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)（[splash-fast 说明](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md) · [方案 A](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/plan-a-qat-splash.md)；文件名沿用旧名，内容已更新为 Unsloth 配置）
 - 引擎文档：[docs/README.md](docs/README.md)
 
@@ -263,11 +267,13 @@ Splash-fast 使用独立的语义化版本号（`主.次.修订`），不跟随�
 
 ## Models
 
-Splash-fast 1.1.3 继续使用上游的模型目录；日常方案 A 使用下表第一行的 Unsloth `UD-Q4_K_M`（见[快速开始](#-快速开始)），QAT 5.2-bit 已不再是默认。上游编排的其他可用模型如下：
+Splash-fast 1.1.4 继续使用上游的模型目录；日常方案 A 使用下表第一行的 Unsloth `UD-Q4_K_XL`（见[快速开始](#-快速开始)），QAT 5.2-bit 已不再是默认。上游编排的其他可用模型如下：
 
 | Model | GGUF example | MLX example |
 | --- | --- | --- |
-| Qwen4-35B-A3B | [`unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main) | [`mlx-community/Qwen4-35B-A3B-4bit`](https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit/tree/main) |
+| Qwen4-35B-A3B | [`unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main) | [`mlx-community/Qwen4-35B-A3B-4bit`](https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit/tree/main) |
+| Muse-Glimmer-1.5-30B | [`unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-Q4_K_XL`](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/tree/main) | [`mlx-community/Muse-Glimmer-1.5-30B-MLX-4bit`](https://huggingface.co/mlx-community/Muse-Glimmer-1.5-30B-MLX-4bit/tree/main) |
+| Mistral-5-Nano / Pixtral | [`unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF:UD-IQ2_XXS`](https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF/tree/main) | [`mlx-community/NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp`](https://huggingface.co/mlx-community/NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp/tree/main) |
 | Qwen3.8-27B | [`unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M`](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/tree/main) | [`mlx-community/Qwen3.8-27B-4bit`](https://huggingface.co/mlx-community/Qwen3.8-27B-4bit/tree/main) |
 | Qwen3.6-35B-A3B | [`unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M`](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/tree/main) | [`mlx-community/Qwen3.6-35B-A3B-4bit`](https://huggingface.co/mlx-community/Qwen3.6-35B-A3B-4bit/tree/main) |
 | Qwen3.5-122B-A10B (including Ornith-1.5-122B) | [`unsloth/Ornith-1.5-122B-GGUF:UD-Q4_K_XL`](https://huggingface.co/unsloth/Ornith-1.5-122B-GGUF/tree/main) | [`ornith-ai/Ornith-1.5-122B-MLX-4bit`](https://huggingface.co/ornith-ai/Ornith-1.5-122B-MLX-4bit/tree/main) |
@@ -288,6 +294,6 @@ Splash-fast 1.1.3 继续使用上游的模型目录；日常方案 A 使用下�
 
 ## 📄 来源与许可证
 
-引擎源码源自上游 [Splash](https://github.com/incoai/splash) 1.9.2（Apache-2.0），并包含 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) 列出的上游 PR/修复与默认关闭的 M4 测量钩子；`1.1.3` 的 PM1 Copy Drafting 参考并移植自 [Sparrow](https://github.com/YanTianlong-01/sparrow)（Apache-2.0），该 PM1 又受 [permalloy](https://github.com/0xbyt4/permalloy)（MIT）启发，详见“引用与参考”。原始引擎文档保存在 `docs/`。本项目是独立维护的仓库，不代表上游背书。
+引擎源码源自上游 [Splash](https://github.com/incoai/splash) 1.9.3（Apache-2.0），并包含 [VERSIONS.zh-CN.md](VERSIONS.zh-CN.md) 列出的上游 PR/修复与默认关闭的 M4 测量钩子；`1.1.3` 的 PM1 Copy Drafting 参考并移植自 [Sparrow](https://github.com/YanTianlong-01/sparrow)（Apache-2.0），该 PM1 又受 [permalloy](https://github.com/0xbyt4/permalloy)（MIT）启发，详见“引用与参考”。原始引擎文档保存在 `docs/`。本项目是独立维护的仓库，不代表上游背书。
 
 许可证见 [LICENSE](LICENSE)，第三方声明见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)。模型与草稿权重保留各自许可证。

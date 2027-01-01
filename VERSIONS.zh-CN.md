@@ -6,16 +6,17 @@ Splash-fast 使用**自己的**发布版本号（`主.次.修订`，无 `v` 前�
 
 规则：
 
-- 引擎行为只通过上游 Splash 提交/PR，或下表列出的项目专属改动/参考实现来改变；`1.1.3` 从 Sparrow 移植的 PM1 Copy Drafting 见下表与“各改动详情”。
+- 引擎行为只通过上游 Splash 提交/PR，或下表列出的项目专属改动/参考实现来改变；`1.1.4` 合并上游 1.9.3 并保留 `1.1.3` 从 Sparrow 移植的 PM1 Copy Drafting，见下表与“各改动详情”。
 - 本项目不代表上游背书；上游 Splash（`incoai/splash`）仍是正式项目。
 - 本项目发布使用独立版本号（`主.次.修订`），并在这里映射到上游基线；`-rc.N` 仅作预发布构建快照。`1.9.1-m4air.1-rc1/rc2` 是上游 1.9.1 候选构建标签（正式发布为 **`1.0.1`**）；`1.1.0-rc.1` 是 **`1.1.1`** 的候选：本仓库里的 `1.1.0` tag 是上游 Splash 自己的 1.1.0（2026-09），所以正式版跳过这个号；`1.1.2-rc.1` 是 **`1.1.2`** 的候选。
-- `1.1.1` 之前的数据用 Qwen4-35B-A3B QAT 5.2-bit MLX 测得；`1.1.1` 起用 Unsloth UD-Q4_K_M GGUF（方案 A 当前模型）。
+- `1.1.1` 之前的数据用 Qwen4-35B-A3B QAT 5.2-bit MLX 测得；`1.1.1`–`1.1.3` 用 Unsloth UD-Q4_K_M GGUF，`1.1.4` 起方案 A 改用 Unsloth Dynamic v3.5 UD-Q4_K_XL GGUF。
 - M4 Air 数据均来自同一台无风扇 MacBook Air M4 32GB，配置为 RadixArk DFlash2 + `nvfp4` KV + 128K 上下文 + 24 GiB 预算；完整方法和原始数据见 [实测仓库](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench)。
 
 ## 本仓库的发布版本
 
 | Splash-fast | 日期 | 上游 Splash 基线 | 包含的上游改动 | M4 Air 上测到的优化 |
 |---|---|---|---|---|
+| `1.1.4` | 2027-01-01 | Splash **1.9.3**（`0f6074d4`，2026-12-28） | 完整合并上游 1.9.3 的 21 个提交：Qwen GDN 归一化/decay 的 FP32 对齐、专家预取与流式专家保留、ANE FFN 启动修复、Qwen Q8_0 vision projector、严格 JSON Schema/工具调用修复；整合 Muse Glimmer 1.5 与 Mistral 5 Nano / Pixtral 视觉支持；SSD 缓存加密与 API/CLI 更新。保留 PM1 Copy Drafting、M4 Air 调优与默认关闭的 ANE GDN Prefill | CI `1.1.4-rc.1` 构建/测试全部通过；本机 M4 Air 单轮验证：Qwen4 8K/32K 冷 TTFT **19.61 / 84.20 s**、冷 Decode **42.1 / 43.7 tok/s**，ANE P3 8K 冷 TTFT **16.51 s**（`ane_gdn` pipelined 2 条命令、120 次评估、0 重算）；Glimmer/Pixtral 代码已整合但未下载权重烟测。持久缓存重建一次，greedy 输出可能因 GDN 数值对齐而变化；`1.1.3` 保留回退 |
 | `1.1.3` | 2026-12-27 | Splash **1.9.2**（`9b9c018a`，同 `1.1.2`） | 无新增上游改动；项目专属：从 [Sparrow](https://github.com/YanTianlong-01/sparrow)（`cd3529e4`）移植 **PM1 Change-Tracking Copy-Drafting**（`SPLASH_COPY_TRACK=0/1/2`，默认 2；`LookupProposals` + `Runtime.cpp`） | 高复制编码任务（纯重命名，2980 字符）6 遍 ABBA：Decode `SPLASH_COPY_TRACK=0` 均值 **91.37** → `2` **107.80 tok/s（+18.0%，中位数 +14.7%）**，接受率 **77.3% → 85.7%**，6/6 最终输出一致；较早 4 遍同类任务 +20.7%、4/4 一致；通用 8K 单轮无回退（56.6→56.9 / 60.5→61.5 tok/s）。不改变缓存/KV/权重格式 |
 | `1.1.2` | 2026-12-27 | Splash **1.9.2**（`9b9c018a`） | 上游 1.9.2 合并进 `1.1.1` 引擎（保留默认关闭的 ANE GDN Prefill；ANE split 适配 1.9.2 单遍 prefill 命令） | **同热态 ABBA 与 `1.1.1` 无稳定差异**（8K/32K 冷 TTFT 对称均值 20.93 vs 21.66 / 91.95 vs 90.45 s；差异在热漂移/接受率波动内）：本机 BF16 Prefill 下上游 1.9.2 **没有可测的单请求提速**。单臂三轮（8K/32K 在 `nominal` 热态）：8K/32K/64K/128K 冷 TTFT 18.15 / 76.48 / 159.70 / 358.37 s、冷 Decode 55.2 / 48.7 / 49.8 / 44.7 tok/s、冷接受率 0.574 / 0.473 / 0.577 / 0.533。ANE P3 8K 冷 TTFT 17.68 → 14.51 s（命令全部流水线、0 次重算）。上游 1.9.2 首次会清空持久缓存；`--activations auto` 在本机仍为 BF16 Prefill。原始数据见[实测仓库第 3.11 节](https://github.com/flying1574/qwen4-35b-a3b-m4-32gb-bench/blob/main/docs/zh-CN/splash-fast-m4-air.md) |
 | `1.1.1` | 2026-12-24 | Splash **1.9.1**（`4250b866`） | 引擎与 `1.0.1` 相同，加入 Splash-fast 的 ANE GDN Prefill（默认关闭；`SPLASH_ANE_GDN=1`、`SPLASH_ANE_GDN_PIPELINE=1`） | ANE 关：`--verify-rows all` 下输出与 `1.0.1` 逐位相同，内存规划相同，速度差异在热漂移内。ANE 开（Unsloth UD-Q4_K_M）：8K/32K 冷 TTFT P3 **−12.2% / −20.1%**，Decode 不变；常驻 KV 159,744 → 114,688 tokens |
